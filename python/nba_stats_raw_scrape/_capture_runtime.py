@@ -204,6 +204,18 @@ ENDPOINT_MIN_SEASON = {
     # it would silently win (later key wins in a dict literal) and un-park it.
     "playergamelogs": 2014,
     "teamgamelogs": 2014,
+    # --- season-level: nba.com "Inside the Game" (sdv-py #1598) ---
+    # Probed live 2026-12-07 (residential, curl_cffi chrome): every 2024-25 call
+    # to the first five answers HTTP 500 with an empty body, so the floor is
+    # 2025 = 2025-26 (start year, like every floor here). dunkscoreleaders has
+    # one more season: 2024-25 answers 10,887 dunks, so its floor is 2024.
+    # Record of the probe: ClaudeCowork notes/2026-12-07-nba-inside-the-game-stats.md.
+    "shotqualityleaders": 2025,
+    "gravityleaders": 2025,
+    "leverageleaders": 2025,
+    "zonedefenseteamleaders": 2025,
+    "handlescore": 2025,
+    "dunkscoreleaders": 2024,
 }
 # NOTE: a duplicated key in the literal above is INVISIBLE at runtime -- the
 # later one silently wins, which is exactly how the parked playercompare floor
@@ -236,6 +248,27 @@ def _skip_endpoint(endpoint: str, season: int) -> bool:
     if season < ENDPOINT_MIN_SEASON.get(endpoint, 0):
         return True
     return season > ENDPOINT_MAX_SEASON.get(endpoint, 9999)
+
+
+_last_call = 0.0
+
+
+def pace() -> None:
+    """Hold each call to at most ``STATS_RATE_HITS`` per ``STATS_RATE_WINDOW`` seconds.
+
+    Env-only, so the pace is re-tunable without a code change. Unset (the
+    default) means no pacing, which leaves the daily pipeline as it was.
+    shortcut: a minimum interval between calls (no bursts), enough for the
+    single-threaded season stage; a threaded caller would need a shared window.
+    """
+    global _last_call
+    hits = float(os.environ.get("STATS_RATE_HITS") or 0)
+    window = float(os.environ.get("STATS_RATE_WINDOW") or 0)
+    if hits > 0 and window > 0:
+        wait = _last_call + window / hits - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+    _last_call = time.monotonic()
 
 
 def is_v3_game_shell(path: Path) -> bool:

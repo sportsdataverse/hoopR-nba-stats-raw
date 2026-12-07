@@ -52,6 +52,7 @@ from nba_stats_raw_scrape._capture_runtime import (  # noqa: E402
     load_stats_module,
     no_proxy_error,
     open_transport,
+    pace,
     parse_common,
     resolve_store,
     summarize_health,
@@ -123,6 +124,7 @@ def main(argv: list[str]) -> int:
 
     def _season_fetch(endpoint: str, kwargs: dict) -> object:
         fn = getattr(stats, f"{STATS_PREFIX}_{endpoint}")
+        pace()
         return fn(return_parsed=False, transport=transport, **kwargs)
 
     written = skipped = failed = 0

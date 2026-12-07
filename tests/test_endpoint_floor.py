@@ -253,3 +253,14 @@ def test_game_log_family_floor_2014() -> None:
     for ep in ("playergamelogs", "teamgamelogs"):
         assert _skip_endpoint(ep, 2013)
         assert not _skip_endpoint(ep, 2014)
+
+
+def test_inside_the_game_floors() -> None:
+    """2024-25 answers HTTP 500 for five of the six (probed 2026-12-07), so they
+    start at 2025-26; dunkscoreleaders has 2024-25 data and starts a season earlier.
+    The sweep passes START years here, so 2025 = 2025-26."""
+    for ep in ("shotqualityleaders", "gravityleaders", "leverageleaders", "zonedefenseteamleaders", "handlescore"):
+        assert _skip_endpoint(ep, 2024)
+        assert not _skip_endpoint(ep, 2025)
+    assert _skip_endpoint("dunkscoreleaders", 2023)
+    assert not _skip_endpoint("dunkscoreleaders", 2024)

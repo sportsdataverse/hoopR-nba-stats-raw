@@ -119,6 +119,7 @@ re-tuned without a code change:
 | `SDV_PY_NBA_STATS_TIMEOUT` | 90 | Per-request timeout (s) |
 | `REFILL_APPLY` | 1 | `0` = stage 20 censuses only, refetches nothing |
 | `DRY_RUN` | 0 | `1` = print the stage plan and exit |
+| `STATS_RATE_HITS` / `STATS_RATE_WINDOW` | unset | Stage 01 makes at most HITS calls per WINDOW seconds; unset = no pacing |
 
 ## Layout — drivers vs operational tools
 
@@ -135,7 +136,9 @@ re-tuned without a code change:
 `ops/` holds recurring operational tools that are **not** pipeline stages and
 are run by hand: `supervise_sweep.sh` (crash-restart wrapper),
 `commit_loop.sh` (commits a long sweep as it runs), `commit_raw_json.sh`,
-`refill_empty_payloads.sh`, `publish_season_bundles.sh`.
+`refill_empty_payloads.sh`, `publish_season_bundles.sh`, and
+`run_inside_the_game.sh` (the Inside the Game season endpoints, stage 01 narrowed
+with `--endpoints`; its header has the run and watch commands).
 
 ## Legacy entry points
 
