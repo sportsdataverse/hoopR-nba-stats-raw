@@ -157,6 +157,15 @@ bash ops/refill_empty_payloads.sh                   # delete + refetch exactly t
 bash ops/refill_empty_payloads.sh 2015:2026         # or a season range / --endpoint <slug>
 ```
 
+nba.com Inside the Game season endpoints (shot quality, gravity, leverage, zone
+defense, handle score, dunk score; data from 2025-26, dunk score 2024-25), run by
+hand from a residential IP:
+
+```sh
+bash ops/run_inside_the_game.sh                     # END years 2025:2027, resumable
+tail -f logs/inside_the_game.log                    # watch it
+```
+
 Watch a running job live:
 
 ```sh
