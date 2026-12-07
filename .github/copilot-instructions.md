@@ -64,9 +64,10 @@ Season encoding is the **end year** (`2026` = 2025-26).
   2025-26) — commit subjects (`commit_raw_json.sh`), `daily_refresh.sh`'s
   current-season math, the per-game store dirs (`season_of()` in
   `python/nba_stats_raw_scrape/period_capture.py`), and the sdv-py raw-store convention all use
-  it. One exception: the season-level half of the store keys its dirs by
-  start year (`{endpoint}/2023/` holds 2023-24 — see the comment in
-  `python/nba_stats_10_leaguegamelog_player_topup.py`).
+  it. The season-level half was re-keyed from START to END year on
+  2026-09-30, so `leaguegamelog/2026/` holds 2025-26 beside `playbyplayv3/2026/`.
+  What still takes the START year: the API's `Season` param and the
+  `ENDPOINT_MIN_SEASON` floors (stage 01 compares them against `season - 1`).
 - **TLS fingerprinting**: `stats.nba.com` blocks plain `requests` by JA3 —
   it produces a *silent timeout*, not an error, so a "hang" is usually this.
   All traffic goes through `curl_cffi` with `impersonate="chrome"`; see
