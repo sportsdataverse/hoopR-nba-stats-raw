@@ -166,6 +166,14 @@ bash ops/run_inside_the_game.sh                     # END years 2025:2027, resum
 tail -f logs/inside_the_game.log                    # watch it
 ```
 
+Official NBA injury report archive (stage 15, 2018-12-17 onward), run by hand,
+resumable (every probed slot is recorded; commit the store afterwards with stage 40):
+
+```sh
+bash scripts/backfill_injury_report.sh 2018-12-17:2026-06-30   # pace: INJ_RATE_DELAY (default 0.5 s)
+tail -f logs/injury_report_backfill.log                       # watch it
+```
+
 Watch a running job live:
 
 ```sh
