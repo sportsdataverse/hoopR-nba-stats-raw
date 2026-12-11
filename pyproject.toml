@@ -10,7 +10,7 @@ dependencies = [
     # SILENT TIMEOUT, not an error, so this is not interchangeable with requests.
     # The transport impersonates Chrome.
     "curl_cffi>=0.7",
-    "polars>=1.0",
+    "polars>=2.0,<3",
     "pyarrow>=15.0",
     "pyyaml>=6.0",
 ]
@@ -22,7 +22,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 # The scrapers depend on sdv-py helpers that land on main ahead of PyPI.
 [tool.uv.sources]
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", branch = "main" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "6ea18e6e1bf2c8356656e2198d5fb67c4cd549ec" }
 
 [build-system]
 requires = ["setuptools>=68"]
