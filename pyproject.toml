@@ -22,7 +22,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 # The scrapers depend on sdv-py helpers that land on main ahead of PyPI.
 [tool.uv.sources]
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "6ea18e6e1bf2c8356656e2198d5fb67c4cd549ec" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "f24a908be733e16f1642d6e6d83aa2db457d1a35" }
 
 [build-system]
 requires = ["setuptools>=68"]
