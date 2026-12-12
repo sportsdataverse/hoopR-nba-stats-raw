@@ -150,7 +150,8 @@ seconds, default 2; resumable; logs to `logs/game_reports.log`). The game ids
 come from the published schedule master, so it never calls stats.nba.com.
 
 The daily refresh is a Windows scheduled task running from a dedicated sparse
-clone, so its commit carries game reports and nothing else:
+clone, so its commit carries game reports and nothing else. Write `<clone>` as a
+forward-slash path (`C:/Users/...`): `bash -c` drops the backslashes of a Windows one.
 
 ```sh
 git clone --filter=blob:none --sparse https://github.com/sportsdataverse/hoopR-nba-stats-raw <clone>

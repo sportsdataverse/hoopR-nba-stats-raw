@@ -11,8 +11,10 @@ Layout: ``{store}/blueprint/{END_YEAR}/{game_id}.json``, the bare report dict.
 
 - Resumable: a game already on disk is skipped, so a daily run fetches only new games.
 - A page with no report yet (``{}``) is not stored, so a later run asks again. A stored report
-  that still lists a published module (shot difficulty, a spotlight, the defining moments) in its
-  ``missingModules`` is fetched again while its game is under ``REFETCH_DAYS`` days old.
+  that lacks a published module (shot difficulty, a spotlight, the defining moments), or lists one
+  in its ``missingModules``, is fetched again while its game is under ``REFETCH_DAYS`` days old.
+- Exit 1 when a fetch failed, or when ten or more games were asked and none had a report: the page
+  or its report path has likely moved, and a run that stores nothing must not read as success.
 - Sequential, at most one request per ``GAME_REPORT_DELAY`` seconds (default 2), start to start.
 - Stops after ``GAME_REPORT_MAX_ERRORS`` consecutive failed fetches (default 5): an Akamai block
   answers every request the same way, and hammering it does not help.
@@ -93,9 +95,10 @@ def recent_game_ids(
 
 
 def _incomplete(path: Path) -> bool:
-    """A stored report that still lists a published module as not built yet."""
-    missing = json.loads(path.read_text(encoding="utf-8")).get("missingModules") or []
-    return bool(PUBLISHED_MODULES.intersection(missing))
+    """A stored report missing a published module, or listing one as not built yet."""
+    report = json.loads(path.read_text(encoding="utf-8"))
+    missing = set(report.get("missingModules") or []) | (PUBLISHED_MODULES - report.keys())
+    return bool(PUBLISHED_MODULES & missing)
 
 
 def _write_atomic(path: Path, payload: dict) -> None:
@@ -200,6 +203,9 @@ def main(argv: list[str]) -> int:
         recent=recent_game_ids(schedule, season, dt.date.today()),
     )
     _log(f"done: season {season} {counts}")
+    if counts["todo"] >= 10 and not counts["kept"] and not counts["failed"]:
+        _log("no report in any answer: has the page or its report path moved?")
+        return 1
     return 1 if counts["failed"] else 0
 
 

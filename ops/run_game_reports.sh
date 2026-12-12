@@ -47,14 +47,25 @@ mkdir -p logs
 LOG="logs/game_reports.log"
 say() { echo "[$(date -u '+%F %T')Z] $*" | tee -a "$LOG"; }
 
-# One run at a time (a manual run beside the daily task would double the requests).
-LOCK="logs/.game_reports.lock"
-mkdir "$LOCK" 2>/dev/null || { say "another run holds $LOCK; exiting"; exit 1; }
-trap 'rmdir "$LOCK"' EXIT
+# One run at a time on this machine, whichever clone it runs from (two would double the
+# request rate). A lock whose holder died without its trap (killed task, reboot) is taken over.
+LOCK="$HOME/.sdv_game_reports.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  holder=$(cat "$LOCK/pid" 2>/dev/null)
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    say "another run (pid $holder) holds $LOCK; exiting"; exit 1
+  fi
+  say "taking over a stale lock (pid ${holder:-unknown})"
+fi
+echo $$ >"$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
 
 if [ "${SYNC:-0}" = 1 ]; then
-  git reset -q  # a commit a hook refused last time leaves files staged; the pull would refuse
-  git pull --rebase --quiet origin main >>"$LOG" 2>&1 || { say "FATAL: git pull --rebase failed"; exit 1; }
+  # Start clean: a rebase an earlier run left half done, files a refused commit left staged.
+  git rebase --abort 2>/dev/null
+  git reset -q
+  git pull --rebase --autostash --quiet origin main >>"$LOG" 2>&1 || {
+    git rebase --abort 2>/dev/null; say "FATAL: git pull --rebase failed"; exit 1; }
 fi
 
 say "start: season=$SEASON delay=${GAME_REPORT_DELAY:-2}s"
@@ -79,7 +90,7 @@ if [ "${COMMIT:-0}" = 1 ] && [ "$rc" -le 1 ]; then
     for _ in 1 2 3; do
       if git push --quiet origin HEAD:main >>"$LOG" 2>&1; then pushed=1; break; fi
       # another writer pushed first; a failed rebase is aborted so the next run starts clean
-      git pull --rebase --quiet origin main >>"$LOG" 2>&1 || { git rebase --abort 2>/dev/null; break; }
+      git pull --rebase --autostash --quiet origin main >>"$LOG" 2>&1 || { git rebase --abort 2>/dev/null; break; }
     done
     [ "$pushed" = 1 ] && say "pushed $ahead commit(s) for $SEASON" || { say "FATAL: push failed"; rc=1; }
   fi

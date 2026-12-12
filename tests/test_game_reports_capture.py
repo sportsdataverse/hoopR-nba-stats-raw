@@ -165,3 +165,19 @@ def test_recent_game_ids_by_eastern_date() -> None:
         }
     )
     assert gr.recent_game_ids(sched, 2027, dt.date(2026, 12, 12)) == {"0022600400"}
+
+
+def test_a_recent_report_lacking_a_published_module_is_fetched_again(tmp_path: Path) -> None:
+    gid = "0012600002"  # the real preseason report: no gravity or defensive spotlight at all
+    _run(tmp_path, [gid], REPORTS.__getitem__)
+    asked: list[str] = []
+    _run(tmp_path, [gid], lambda g: asked.append(g) or REPORTS[g], recent={gid})
+    assert asked == [gid]
+
+
+def test_a_report_missing_only_an_unpublished_module_is_left_alone(tmp_path: Path) -> None:
+    gid = "0022600300"
+    _run(tmp_path, [gid], lambda g: {**REPORTS[g], "missingModules": ["team_top_sets"]})
+    asked: list[str] = []
+    _run(tmp_path, [gid], lambda g: asked.append(g) or REPORTS[g], recent={gid})
+    assert asked == []
