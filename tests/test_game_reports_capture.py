@@ -110,3 +110,58 @@ def test_requests_are_paced_start_to_start(tmp_path: Path) -> None:
 
     _run(tmp_path, list(REPORTS), fetch, delay=2.0, clock=lambda: now[0], sleep=slept.append)
     assert slept == [pytest.approx(1.5)]  # one gap, topped up to 2 s
+
+
+def test_a_bad_request_fails_that_game_only(tmp_path: Path) -> None:
+    def fetch(gid: str) -> dict:
+        if gid == "0012600002":
+            raise ValueError("HTTP 400")
+        return REPORTS[gid]
+
+    counts = _run(tmp_path, list(REPORTS), fetch, max_errors=1)
+    assert counts["failed"] == 1 and counts["kept"] == 1
+
+
+def test_a_success_resets_the_failure_streak(tmp_path: Path) -> None:
+    ids = ["0022600001", "0022600300", "0022600002", "0022600003"]
+
+    def fetch(gid: str) -> dict:
+        if gid in REPORTS:
+            return REPORTS[gid]
+        raise AssetFetchError("HTTP 503")
+
+    counts = _run(tmp_path, ids, fetch, max_errors=2)
+    assert counts["failed"] == 3 and counts["kept"] == 1  # 1 fail, reset, then 2 fails stop it
+
+
+def test_a_recent_report_missing_a_published_module_is_fetched_again(tmp_path: Path) -> None:
+    gid = "0022600300"
+    partial = {**REPORTS[gid], "missingModules": ["shot_difficulty"]}
+    _run(tmp_path, [gid], lambda g: partial)
+    asked: list[str] = []
+    _run(tmp_path, [gid], lambda g: asked.append(g) or REPORTS[g], recent={gid})
+    assert asked == [gid]
+    stored = json.loads(
+        (tmp_path / "blueprint" / "2027" / f"{gid}.json").read_text(encoding="utf-8")
+    )
+    assert stored["missingModules"] == []
+    # an older game, or one missing only an unpublished module, is left alone
+    _run(tmp_path, [gid], lambda g: partial, recent=set())
+    assert (tmp_path / "blueprint" / "2027" / f"{gid}.json").read_text(
+        encoding="utf-8"
+    ) == json.dumps(REPORTS[gid], separators=(",", ":"))
+
+
+def test_recent_game_ids_by_eastern_date() -> None:
+    sched = pl.DataFrame(
+        {
+            "game_id": ["0022600300", "0022600400", "0022500001"],
+            "season": [2027, 2027, 2026],
+            "game_date_est": [
+                "2026-12-01T00:00:00Z",
+                "2026-12-10T00:00:00Z",
+                "2026-12-10T00:00:00Z",
+            ],
+        }
+    )
+    assert gr.recent_game_ids(sched, 2027, dt.date(2026, 12, 12)) == {"0022600400"}

@@ -38,12 +38,22 @@ sdv_preflight sportsdataverse.nba.nba_inside_the_game curl_cffi
 y=$(date -u +%Y); m=$(date -u +%m)
 SEASON="${SEASON:-$(( 10#$m >= 10 ? y + 1 : y ))}"
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+# sdv-py's own retries would come faster than the 2 s pace, and a store override would
+# write outside the tree COMMIT=1 stages: pin both for this run.
+export SDV_PY_NBA_STATS_RETRIES=0
+unset SDV_PY_NBA_RAW_JSON_DIR
 
 mkdir -p logs
 LOG="logs/game_reports.log"
 say() { echo "[$(date -u '+%F %T')Z] $*" | tee -a "$LOG"; }
 
+# One run at a time (a manual run beside the daily task would double the requests).
+LOCK="logs/.game_reports.lock"
+mkdir "$LOCK" 2>/dev/null || { say "another run holds $LOCK; exiting"; exit 1; }
+trap 'rmdir "$LOCK"' EXIT
+
 if [ "${SYNC:-0}" = 1 ]; then
+  git reset -q  # a commit a hook refused last time leaves files staged; the pull would refuse
   git pull --rebase --quiet origin main >>"$LOG" 2>&1 || { say "FATAL: git pull --rebase failed"; exit 1; }
 fi
 
@@ -54,18 +64,24 @@ say "capture rc=$rc"
 
 if [ "${COMMIT:-0}" = 1 ] && [ "$rc" -le 1 ]; then
   # rc 1 = some fetches failed; what did land is still worth committing.
-  git add -- "nba_stats/json/blueprint/$SEASON" 2>>"$LOG"
+  if [ -d "nba_stats/json/blueprint/$SEASON" ] && ! git add -- "nba_stats/json/blueprint/$SEASON" 2>>"$LOG"; then
+    say "FATAL: git add failed (is nba_stats/json/blueprint in the sparse checkout?)"; exit 1
+  fi
   if git diff --cached --quiet; then
     say "nothing new to commit"
   else
-    n=$(git diff --cached --name-only | wc -l)
     git commit --quiet -m "NBA Stats Update (Start: $SEASON End: $SEASON)" || { say "FATAL: commit failed"; exit 1; }
+  fi
+  # Push whatever is ahead, including a commit an earlier run could not push.
+  ahead=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 1)
+  if [ "$ahead" -gt 0 ]; then
     pushed=0
     for _ in 1 2 3; do
       if git push --quiet origin HEAD:main >>"$LOG" 2>&1; then pushed=1; break; fi
-      git pull --rebase --quiet origin main >>"$LOG" 2>&1 || break  # another writer pushed first
+      # another writer pushed first; a failed rebase is aborted so the next run starts clean
+      git pull --rebase --quiet origin main >>"$LOG" 2>&1 || { git rebase --abort 2>/dev/null; break; }
     done
-    [ "$pushed" = 1 ] && say "pushed $n game reports for $SEASON" || { say "FATAL: push failed"; rc=1; }
+    [ "$pushed" = 1 ] && say "pushed $ahead commit(s) for $SEASON" || { say "FATAL: push failed"; rc=1; }
   fi
 fi
 echo "EXIT=$rc" | tee -a "$LOG"

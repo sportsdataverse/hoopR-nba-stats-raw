@@ -10,7 +10,9 @@ games (``game_status`` 3), preseason included. Reports start with 2026-27 (END y
 Layout: ``{store}/blueprint/{END_YEAR}/{game_id}.json``, the bare report dict.
 
 - Resumable: a game already on disk is skipped, so a daily run fetches only new games.
-- A page with no report yet (``{}``) is not stored, so a later run asks again.
+- A page with no report yet (``{}``) is not stored, so a later run asks again. A stored report
+  that still lists a published module (shot difficulty, a spotlight, the defining moments) in its
+  ``missingModules`` is fetched again while its game is under ``REFETCH_DAYS`` days old.
 - Sequential, at most one request per ``GAME_REPORT_DELAY`` seconds (default 2), start to start.
 - Stops after ``GAME_REPORT_MAX_ERRORS`` consecutive failed fetches (default 5): an Akamai block
   answers every request the same way, and hammering it does not help.
@@ -47,6 +49,17 @@ SCHEDULE_URL = (
     "nba_stats/nba_stats_schedule_master.parquet"
 )
 ENDPOINT = "blueprint"
+#: Modules hoopR-nba-stats-data publishes (game_report_shots / _spotlights / _moments).
+PUBLISHED_MODULES = frozenset(
+    {
+        "shot_difficulty",
+        "gravity_spotlight",
+        "leverage_spotlight",
+        "defensive_spotlight",
+        "defining_moments",
+    }
+)
+REFETCH_DAYS = 3
 
 
 def current_season(today: dt.date) -> int:
@@ -68,6 +81,23 @@ def finished_game_ids(schedule: pl.DataFrame, season: int) -> list[str]:
     return done["game_id"].cast(pl.Utf8).str.zfill(10).unique(maintain_order=True).to_list()
 
 
+def recent_game_ids(
+    schedule: pl.DataFrame, season: int, today: dt.date, days: int = REFETCH_DAYS
+) -> set[str]:
+    """The season's games dated within ``days`` of ``today`` (``game_date_est``, ET)."""
+    since = (today - dt.timedelta(days=days)).isoformat()
+    recent = schedule.filter(
+        (pl.col("season") == season) & (pl.col("game_date_est").str.slice(0, 10) >= since)
+    )
+    return set(recent["game_id"].cast(pl.Utf8).str.zfill(10).to_list())
+
+
+def _incomplete(path: Path) -> bool:
+    """A stored report that still lists a published module as not built yet."""
+    missing = json.loads(path.read_text(encoding="utf-8")).get("missingModules") or []
+    return bool(PUBLISHED_MODULES.intersection(missing))
+
+
 def _write_atomic(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
@@ -87,6 +117,7 @@ def capture(
     fetch: Callable[[str], dict],
     delay: float,
     max_errors: int,
+    recent: frozenset[str] | set[str] = frozenset(),
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, int]:
@@ -94,7 +125,11 @@ def capture(
     from sportsdataverse.errors import AssetFetchError, NoDataError
 
     out = store / ENDPOINT / str(season)
-    todo = [g for g in game_ids if not (out / f"{g}.json").exists()]
+    todo = [
+        g
+        for g in game_ids
+        if not (out / f"{g}.json").exists() or (g in recent and _incomplete(out / f"{g}.json"))
+    ]
     counts = {
         "games": len(game_ids),
         "todo": len(todo),
@@ -114,6 +149,10 @@ def capture(
         except NoDataError:  # HTTP 404: no page for this id
             counts["missing"] += 1
             streak = 0
+            continue
+        except ValueError as exc:  # HTTP 400/422 or a malformed id: this game only
+            counts["failed"] += 1
+            _log(f"{gid} failed: {exc}")
             continue
         except AssetFetchError as exc:  # transport error, 403/5xx, or a page without __NEXT_DATA__
             counts["failed"] += 1
@@ -138,7 +177,8 @@ def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
     season = int(args[0]) if args else current_season(dt.date.today())
     src = os.environ.get("GAME_REPORT_SCHEDULE", SCHEDULE_URL)
-    ids = finished_game_ids(read_schedule(src), season)
+    schedule = read_schedule(src)
+    ids = finished_game_ids(schedule, season)
     store = Path(resolve_store())
     if "--check" in argv:
         have = sum((store / ENDPOINT / str(season) / f"{g}.json").exists() for g in ids)
@@ -157,6 +197,7 @@ def main(argv: list[str]) -> int:
         fetch=lambda gid: nba_game_report(gid, raw=True),
         delay=float(os.environ.get("GAME_REPORT_DELAY", "2")),
         max_errors=int(os.environ.get("GAME_REPORT_MAX_ERRORS", "5")),
+        recent=recent_game_ids(schedule, season, dt.date.today()),
     )
     _log(f"done: season {season} {counts}")
     return 1 if counts["failed"] else 0
