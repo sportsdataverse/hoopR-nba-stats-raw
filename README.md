@@ -166,6 +166,15 @@ bash ops/run_inside_the_game.sh                     # END years 2025:2027, resum
 tail -f logs/inside_the_game.log                    # watch it
 ```
 
+nba.com Inside the Game blueprint game reports (stage 05; www.nba.com, never
+stats.nba.com; one JSON per finished game, 2026-27 onward), from the Windows box.
+The daily refresh is a scheduled task (RUNBOOK.md, "nba.com game reports"):
+
+```sh
+bash ops/run_game_reports.sh                        # current season, resumable, 1 request / 2 s
+tail -f logs/game_reports.log                       # watch it
+```
+
 Official NBA injury report archive (stage 15, 2018-12-17 onward), run by hand,
 resumable (every probed slot is recorded; commit the store afterwards with stage 40):
 

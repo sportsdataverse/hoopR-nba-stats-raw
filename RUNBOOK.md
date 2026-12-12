@@ -42,6 +42,7 @@ convention as the `-data` siblings' `nba_stats_NN_*_creation.py`.
 | 02 | `nba_stats_02_game_endpoints.py` | one payload per game per endpoint | `leaguegamelog` on disk | `11_game_endpoints.sh` |
 | 03 | `nba_stats_03_period_boxscores.py` | per-period boxscores | `leaguegamelog` + each game's `playbyplayv3` on disk | `12_period_boxscores.sh` |
 | 04 | `nba_stats_04_injury_report.py` | official injury report, per report date (`--check` sizes it; dates `LO:HI` as `YYYY-MM-DD`) | the date's own JSON (probed slots) | `15_injury_report.sh`; history: `scripts/backfill_injury_report.sh` (manual, ~58k probes) |
+| 05 | `nba_stats_05_game_reports.py` | nba.com Inside the Game blueprint game reports (www.nba.com, never stats.nba.com), one JSON per finished game under `blueprint/{END}/`, 2026-27 onward (`--check` sizes it) | the published schedule master (hoopR-nba-stats-data) + the season's own JSON | `ops/run_game_reports.sh`; daily: the Windows scheduled task below |
 | 10 | `nba_stats_10_leaguegamelog_player_topup.py` | PLAYER variant of `leaguegamelog` | — | **no mode** — run manually |
 | 20 | `nba_stats_20_refill_empty.py` | repair: empty `{}` payloads | the store | `20_refill_empty.sh` |
 | 99 | `nba_stats_99_schedule_master_creation.py` | schedule master + coverage index | the whole store | `30_schedule_master.sh` |
@@ -139,6 +140,30 @@ are run by hand: `supervise_sweep.sh` (crash-restart wrapper),
 `refill_empty_payloads.sh`, `publish_season_bundles.sh`, and
 `run_inside_the_game.sh` (the Inside the Game season endpoints, stage 01 narrowed
 with `--endpoints`; its header has the run and watch commands).
+
+### nba.com game reports (stage 05) — Windows box, daily
+
+The blueprint reports live on www.nba.com, verified only from a residential
+connection, so stage 05 runs on the Windows box, not the droplet:
+`ops/run_game_reports.sh` (sequential, one request per `GAME_REPORT_DELAY`
+seconds, default 2; resumable; logs to `logs/game_reports.log`). The game ids
+come from the published schedule master, so it never calls stats.nba.com.
+
+The daily refresh is a Windows scheduled task running from a dedicated sparse
+clone, so its commit carries game reports and nothing else:
+
+```sh
+git clone --filter=blob:none --sparse https://github.com/sportsdataverse/hoopR-nba-stats-raw <clone>
+cd <clone> && git sparse-checkout set python ops scripts tests nba_stats/json/blueprint && uv sync
+schtasks /Create /TN sdv-nba-game-reports /SC DAILY /ST 09:00 /F \
+  /TR "\"C:\Program Files\Git\bin\bash.exe\" -c \"cd <clone> && SYNC=1 COMMIT=1 bash ops/run_game_reports.sh\""
+schtasks /Query /TN sdv-nba-game-reports /V /FO LIST   # check it
+schtasks /Delete /TN sdv-nba-game-reports /F           # remove it
+```
+
+The task pulls, captures the new finished games (about 15 a day, a minute),
+commits `nba_stats/json/blueprint/{END}` as `NBA Stats Update (Start: E End: E)`
+and pushes to main; hoopR-nba-stats-data's nightly compiles it.
 
 ## Legacy entry points
 

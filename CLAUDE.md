@@ -34,7 +34,11 @@ which would resync the venv under a running multi-hour sweep.
   plumbing. `01_season_endpoints` persists `leaguegamelog`;
   `02_game_endpoints` reads that index and captures one payload per game per
   endpoint; `03_period_boxscores` sizes each game from its persisted
-  `playbyplayv3` and captures the per-period boxscores. `ENDPOINT_MIN_SEASON`
+  `playbyplayv3` and captures the per-period boxscores. `05_game_reports` captures nba.com's
+  Inside the Game blueprint reports from **www.nba.com** (never stats.nba.com:
+  game ids come from hoopR-nba-stats-data's published schedule master), one
+  `blueprint/{E}/{game_id}.json` per finished game from 2026-27, on the
+  **Windows box** (residential), daily by a scheduled task (RUNBOOK.md). `ENDPOINT_MIN_SEASON`
   + `_skip_endpoint()` (now in `_capture_runtime.py`) remain the single owner
   of per-endpoint season floors.
 - `endpoints.py` — declarative capture registry; each endpoint's parameter
