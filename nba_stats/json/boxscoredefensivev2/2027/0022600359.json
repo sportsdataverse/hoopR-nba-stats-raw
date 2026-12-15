@@ -1,0 +1,1 @@
+{"meta": {"version": 1, "request": "http://nba.cloud/games/0022600359/boxscoredefensive?Format=json", "time": "2026-12-15T13:05:14.514Z"}, "boxScoreDefensive": {"gameId": "0022600359", "awayTeamId": 1610612748, "homeTeamId": 1610612741, "homeTeam": null, "awayTeam": null}}
