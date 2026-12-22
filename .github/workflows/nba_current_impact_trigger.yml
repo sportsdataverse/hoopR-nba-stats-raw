@@ -1,0 +1,56 @@
+name: Trigger NBA current impact
+
+# The daily refresh pushes last night's captures about 08:20 ET. This starts the
+# `nba_current_impact` build in hoopR-nba-stats-data right then, so the file is
+# published before the 10:00 ET database load (a cron there starts hours late).
+# The pushed commit goes along: the build reads the captures at that commit, not
+# at `main`, which raw.githubusercontent.com caches for up to 5 minutes.
+#
+# Only a push that changed the season's regular-season game log starts it: the log
+# changes when games are added. The job compares the file itself, because a `paths:`
+# filter may read only the first 300 changed files and the log is often later in
+# a daily push (336th on 2026-12-22).
+
+on:
+  push:
+    branches: [main]
+  # By hand: a dry run over there (builds and plans the uploads, publishes nothing).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Did the regular-season game log change?
+        id: log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # END-year season: October rolls to the next year.
+          season=$(( $(date -u +%Y) + ($(date -u +%-m) >= 10 ? 1 : 0) ))
+          path="nba_stats/json/leaguegamelog/$season/regular-season.json"
+          blob() {  # the file's blob sha at a commit, `none` when it is not there; any other error fails the job
+            local out
+            if out=$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$1" --jq .sha 2>&1); then echo "$out"
+            elif [[ "$out" == *"HTTP 404"* ]]; then echo none
+            else echo "::error::$out" >&2; return 1; fi
+          }
+          old=$(blob "$BEFORE")
+          new=$(blob "$GITHUB_SHA")
+          echo "$path: $old -> $new"
+          if [ "$new" != none ] && [ "$old" != "$new" ]; then echo "changed=true"; else echo "changed=false"; fi >> "$GITHUB_OUTPUT"
+
+      - name: Trigger the hoopR-nba-stats-data build
+        if: steps.log.outputs.changed == 'true'
+        uses: peter-evans/repository-dispatch@v4
+        with:
+          token: ${{ secrets.SDV_GH_TOKEN }}
+          repository: sportsdataverse/hoopR-nba-stats-data
+          event-type: nba_raw_refreshed
+          client-payload: '{"sha": "${{ github.sha }}", "dry_run": ${{ github.event_name == ''workflow_dispatch'' }}}'
