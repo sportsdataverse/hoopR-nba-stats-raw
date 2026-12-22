@@ -80,8 +80,10 @@ workflow in `.github/workflows/` (`tests.yml`).
 
 `daily_refresh.sh` is the cron entry point, and the cron lives OUT of this
 repo: it runs on the **sdv-data droplet** (stats.nba.com hangs — never errors
-— on datacenter/cloud IPs, so no GHA job can host the scrape; the only in-repo
-workflow is offline tests). Droplet setup, the `~/.config/sdv/env` secrets
+— on datacenter/cloud IPs, so no GHA job can host the scrape; the in-repo
+workflows are offline tests and `nba_current_impact_trigger.yml`, which starts the
+`nba_current_impact` build in hoopR-nba-stats-data when a push changes the
+regular-season game log). Droplet setup, the `~/.config/sdv/env` secrets
 file the scripts source, the egress canary, and the cron entries are
 documented in the sibling repo:
 `hoopR-nba-stats-data/scripts/P0_DROPLET_RUNBOOK.md`.
