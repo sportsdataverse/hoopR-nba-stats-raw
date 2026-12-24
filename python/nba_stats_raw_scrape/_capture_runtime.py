@@ -151,19 +151,19 @@ ENDPOINT_MIN_SEASON = {
     # it is captured; the compile records the per-season counts.
     "leaguehustlestatsplayer": 2015,
     "leaguehustlestatsteam": 2015,
-    # PARKED — the per-game half of the hustle family. Designed and costed
-    # (~14,500 requests / ~290 MB / multi-hour, proxy-rotated) but deliberately
-    # NOT started: unlike the season half it does not fit in a no-proxy window.
-    # Un-park with:
-    #   HUSTLESTATSBOXSCORE_MIN_SEASON=2015 bash scripts/backfill_nba_stats_raw.sh 2015:2026
-    "hustlestatsboxscore": _parked("hustlestatsboxscore"),
+    # --- game-keyed: hustle by game (2016-17+) ---
+    # The history was downloaded once, on 2026-12-24 (14,597 of 14,606 games, 2015-16 to
+    # 2026-27): every game from 2016-17 on has rows, so the sweep keeps the current season
+    # up at one request per finished game. 2015-16 is 2015 here and stays out: 1,221 of its
+    # 1,230 regular-season games have none, and its playoffs are already in the store.
+    "hustlestatsboxscore": 2016,
     # PARKED — newly VISIBLE (not newly existing) endpoints. Re-pinning sdv-py to
     # current main to reach the hustle wrappers widened discover() from
     # 48 season / 13 game to 58 / 17, i.e. 14 endpoints that no previous sweep
     # could see. Of those 14: THREE are floored and captured
     # (leaguehustlestatsplayer, leaguehustlestatsteam above; boxscoresummaryv3
-    # below) and the other ELEVEN are parked -- hustlestatsboxscore in its own
-    # block above, and the TEN keys below. Parking is what keeps a lockfile bump from silently becoming a
+    # below), hustlestatsboxscore was captured later (its own block above), and the
+    # TEN keys below are parked. Parking is what keeps a lockfile bump from silently becoming a
     # 12-endpoint scope expansion on the next scheduled sweep.
     #
     # FOUR of the ten are already ruled OUT by
@@ -287,6 +287,9 @@ def is_v3_game_shell(path: Path) -> bool:
     146 games of 2026-27, and nba_stats_game_rosters lost the whole opening week.
     A real game always lists an inactive player, so this re-fetch never loops on
     real data.
+
+    ``hustlestatsboxscore`` answers a game without hustle data with no player rows,
+    or with one row whose ids are blank.
     """
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -300,6 +303,12 @@ def is_v3_game_shell(path: Path) -> bool:
         return summary.get("gameStatus") == 3 and all(
             isinstance(t, dict) and not t.get("inactives") for t in teams
         )
+    if str(payload.get("resource", "")).lower() == "hustlestatsboxscore":
+        sets = {rs.get("name"): rs for rs in payload.get("resultSets") or []}
+        players = sets.get("PlayerStats") or {}
+        headers = players.get("headers") or []
+        at = headers.index("PLAYER_ID") if "PLAYER_ID" in headers else None
+        return at is None or not any(row[at] for row in players.get("rowSet") or [])
     for key, body in payload.items():
         if key.startswith("boxScore") and isinstance(body, dict):
             teams = [body.get("homeTeam"), body.get("awayTeam")]
