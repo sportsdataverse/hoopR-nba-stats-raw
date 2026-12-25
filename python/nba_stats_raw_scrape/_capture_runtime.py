@@ -90,11 +90,11 @@ ENDPOINT_MIN_SEASON = {
     # answer with a valid zero-row envelope for every season before 2007-08.
     "leaguedashlineups": 2007,
     "leaguelineupviz": 2007,
-    # END year, like the store since 2026-09-30: every sampled 2016-17 file is
-    # empty (dir 2017) and every sampled 2017-18 one has rows (dir 2018). At 2017
-    # a backfill would fetch the whole empty season again (is_v3_game_shell).
-    "boxscorematchupsv3": 2018,
-    "boxscoredefensivev2": 2018,
+    # START year, like every floor here (both stages pass the store's END year
+    # minus 1): every sampled 2016-17 file is empty (dir 2017) and every sampled
+    # 2017-18 one has rows (dir 2018), so 2017 skips the first and keeps the second.
+    "boxscorematchupsv3": 2017,
+    "boxscoredefensivev2": 2017,
     # --- PARKED: needs an input the season sweep cannot build.
     # Same sentinel mechanism as gamerotation above: a floor over any real
     # season, overridable so a fixed-parameter pass can re-enable one.
