@@ -213,6 +213,13 @@ def test_draftcombine_floor_2000() -> None:
         assert not _skip_endpoint(endpoint, 2000)
 
 
+def test_hustle_by_game_floor() -> None:
+    """2016-17 on has rows for every game; the 2015-16 regular season was a trial (9 of
+    1,230 games), so the sweep leaves that season out."""
+    assert _skip_endpoint("hustlestatsboxscore", 2015)
+    assert not _skip_endpoint("hustlestatsboxscore", 2016)
+
+
 def test_no_duplicate_endpoint_keys() -> None:
     """A duplicate key in the ENDPOINT_MIN_SEASON literal is invisible at
     runtime -- the later one silently wins.

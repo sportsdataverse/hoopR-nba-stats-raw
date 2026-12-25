@@ -95,3 +95,23 @@ def test_summary_with_inactives_or_not_final_is_kept(tmp_path):
     assert not is_v3_game_shell(_write(tmp_path, _summary(3, one, [])))
     assert not is_v3_game_shell(_write(tmp_path, _summary(3, [], one)))
     assert not is_v3_game_shell(_write(tmp_path, _summary(2, [], [])))
+
+
+def _hustle(*rows):
+    # Shape of hustlestatsboxscore as captured 2026-12-24.
+    headers = ["GAME_ID", "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_CITY", "PLAYER_ID", "PLAYER_NAME"]
+    return {
+        "resource": "hustlestatsboxscore",
+        "resultSets": [{"name": "PlayerStats", "headers": headers, "rowSet": list(rows)}],
+    }
+
+
+def test_hustle_without_a_real_player_is_a_shell(tmp_path):
+    assert is_v3_game_shell(_write(tmp_path, _hustle()))
+    assert is_v3_game_shell(_write(tmp_path, _hustle([None] * 6)))
+    assert is_v3_game_shell(_write(tmp_path, _hustle(["", 0, "", "", 0, ""])))
+
+
+def test_hustle_with_players_is_kept(tmp_path):
+    row = ["0022300061", 1610612743, "DEN", "Denver", 203999, "Nikola Jokic"]
+    assert not is_v3_game_shell(_write(tmp_path, _hustle(row)))
