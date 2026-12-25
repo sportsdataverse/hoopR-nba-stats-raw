@@ -116,7 +116,7 @@ faster than reading the files one by one.
 Most people want the finished tables, not these files. [`hoopR`](https://hoopR.sportsdataverse.org/) loads them in R, and
 [`sportsdataverse`](https://py.sportsdataverse.org/) loads them in Python.
 
-- **Reprocess or recreate:** every sweep skips files already saved, so running one again fetches only what is missing. To fetch a file again, delete it first.
+- **Reprocess or recreate:** a backfill skips files already saved, so running it again fetches only what is missing. To fetch a file again, delete it first. The daily refresh fetches the current season's season-level files again each time.
 - **To rebuild the tables** from the saved files, use `hoopR-nba-stats-data`.
 
 ### **Run order**
@@ -314,7 +314,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
   uv sync --frozen --dev
   uv run pytest -q -m "not archive"
   uv run ruff check python tests
-  for f in scripts/*.sh; do bash -n "$f"; done
+  (for f in scripts/*.sh; do bash -n "$f" || exit 1; done)
   ```
 
 Scrape drivers resolve the interpreter via `scripts/_venv.sh` (override with
@@ -328,7 +328,7 @@ drivers read them from `~/.Renviron`; the scheduled job reads
 errors) on datacenter/cloud IPs.
 
 - **Secrets (names only):** `SDV_GH_TOKEN` lets a push start the builds in `hoopR-nba-stats-data`.
-- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the commit and pull request rules; run the checks above instead of its R package steps.
 
 ## **The SportsDataverse**
 
