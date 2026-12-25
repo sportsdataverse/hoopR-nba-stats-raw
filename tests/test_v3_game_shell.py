@@ -1,4 +1,4 @@
-"""A per-game v3 placeholder capture is re-fetched, real data is kept (#16)."""
+"""A per-game placeholder capture is re-fetched, real data is kept (#16)."""
 
 from __future__ import annotations
 
@@ -28,8 +28,45 @@ def test_real_capture_is_kept(tmp_path):
     assert not is_v3_game_shell(p)
 
 
-def test_non_boxscore_and_unreadable(tmp_path):
-    assert not is_v3_game_shell(_write(tmp_path, {"game": {"actions": []}}))
+def test_play_by_play_without_actions_is_a_shell(tmp_path):
+    # playbyplayv3/2027/0062600001.json as captured 2026-10-01, ten weeks before the game.
+    empty = {"game": {"gameId": "0062600001", "videoAvailable": 0, "actions": []}}
+    assert is_v3_game_shell(_write(tmp_path, {"meta": {"version": 1}, **empty}))
+    real = {"game": {"gameId": "0022600260", "videoAvailable": 1, "actions": [{"actionNumber": 2}]}}
+    assert not is_v3_game_shell(_write(tmp_path, {"meta": {"version": 1}, **real}))
+
+
+def test_boxscore_with_null_teams_is_a_shell(tmp_path):
+    # boxscoredefensivev2/2027/0062600001.json; 363 of the season's first 453 files look like it.
+    body = {
+        "gameId": "0062600001",
+        "awayTeamId": 0,
+        "homeTeamId": 0,
+        "homeTeam": None,
+        "awayTeam": None,
+    }
+    assert is_v3_game_shell(_write(tmp_path, {"meta": {}, "boxScoreDefensive": body}))
+    one = {**body, "homeTeam": {"teamId": 1610612738}, "awayTeam": {"teamId": 1610612759}}
+    assert not is_v3_game_shell(_write(tmp_path, {"meta": {}, "boxScoreDefensive": one}))
+
+
+def _sets(resource, *rows):
+    sets = [{"name": f"set{i}", "headers": ["TEAM_ID"], "rowSet": r} for i, r in enumerate(rows)]
+    return {"resource": resource, "parameters": {}, "resultSets": sets}
+
+
+def test_v2_payload_missing_a_teams_rows_is_a_shell(tmp_path):
+    row = [[1610612748]]
+    # gamerotation/2027/0062600001.json has no rows; 0022600260.json has none for the away team.
+    assert is_v3_game_shell(_write(tmp_path, _sets("gamerotation", [], [])))
+    assert is_v3_game_shell(_write(tmp_path, _sets("gamerotation", [], row * 3)))
+    assert not is_v3_game_shell(_write(tmp_path, _sets("gamerotation", row, row)))
+    assert is_v3_game_shell(_write(tmp_path, _sets("infographicfanduelplayer", [])))
+    # Other V2 endpoints answer a finished game with some empty sets: never a shell.
+    assert not is_v3_game_shell(_write(tmp_path, _sets("boxscoresummaryv2", row, [])))
+
+
+def test_unreadable_is_a_shell(tmp_path):
     bad = tmp_path / "torn.json"
     bad.write_text("{", encoding="utf-8")
     assert is_v3_game_shell(bad)

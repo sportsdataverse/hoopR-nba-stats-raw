@@ -90,8 +90,11 @@ ENDPOINT_MIN_SEASON = {
     # answer with a valid zero-row envelope for every season before 2007-08.
     "leaguedashlineups": 2007,
     "leaguelineupviz": 2007,
-    "boxscorematchupsv3": 2017,  # probed: empty <=2016, populates 2017-18
-    "boxscoredefensivev2": 2017,  # probed: empty <=2016, populates 2017-18
+    # END year, like the store since 2026-09-30: every sampled 2016-17 file is
+    # empty (dir 2017) and every sampled 2017-18 one has rows (dir 2018). At 2017
+    # a backfill would fetch the whole empty season again (is_v3_game_shell).
+    "boxscorematchupsv3": 2018,
+    "boxscoredefensivev2": 2018,
     # --- PARKED: needs an input the season sweep cannot build.
     # Same sentinel mechanism as gamerotation above: a floor over any real
     # season, overridable so a fixed-parameter pass can re-enable one.
@@ -271,8 +274,12 @@ def pace() -> None:
     _last_call = time.monotonic()
 
 
+#: V2 per-game endpoints where a played game has rows in every result set.
+_ROWS_IN_EVERY_SET = {"gamerotation", "infographicfanduelplayer"}
+
+
 def is_v3_game_shell(path: Path) -> bool:
-    """True when a per-game v3 boxscore capture is a placeholder, not data.
+    """True when a per-game capture is a placeholder, not data.
 
     stats.nba.com answers boxscoreplayertrackv3 / boxscorematchupsv3 for a
     finished game with a valid envelope whose ``homeTeam`` / ``awayTeam`` are
@@ -287,6 +294,13 @@ def is_v3_game_shell(path: Path) -> bool:
     146 games of 2026-27, and nba_stats_game_rosters lost the whole opening week.
     A real game always lists an inactive player, so this re-fetch never loops on
     real data.
+
+    Three more shapes are the same failure. ``boxscoredefensivev2`` answers with
+    ``homeTeam`` / ``awayTeam`` null (363 of the first 453 games of 2026-27);
+    ``playbyplayv3`` with ``actions: []`` and ``infographicfanduelplayer`` with no
+    rows (the NBA Cup final, captured on October 1, ten weeks before it was
+    played); ``gamerotation`` with no rows for a team (that final, and one side of
+    0022600260). Every other 2026-27 capture of the four has them.
 
     ``hustlestatsboxscore`` answers a game without hustle data with no player rows,
     or with one row whose ids are blank.
@@ -303,6 +317,11 @@ def is_v3_game_shell(path: Path) -> bool:
         return summary.get("gameStatus") == 3 and all(
             isinstance(t, dict) and not t.get("inactives") for t in teams
         )
+    game = payload.get("game")
+    if isinstance(game, dict) and "actions" in game:
+        return not game["actions"]
+    if payload.get("resource") in _ROWS_IN_EVERY_SET:
+        return any(not s.get("rowSet") for s in payload.get("resultSets") or [{}])
     if str(payload.get("resource", "")).lower() == "hustlestatsboxscore":
         sets = {rs.get("name"): rs for rs in payload.get("resultSets") or []}
         players = sets.get("PlayerStats") or {}
@@ -310,9 +329,9 @@ def is_v3_game_shell(path: Path) -> bool:
         at = headers.index("PLAYER_ID") if "PLAYER_ID" in headers else None
         return at is None or not any(row[at] for row in players.get("rowSet") or [])
     for key, body in payload.items():
-        if key.startswith("boxScore") and isinstance(body, dict):
-            teams = [body.get("homeTeam"), body.get("awayTeam")]
-            return all(isinstance(t, dict) and not t.get("teamId") for t in teams)
+        if key.startswith("boxScore") and isinstance(body, dict) and "homeTeam" in body:
+            teams = [body["homeTeam"], body.get("awayTeam")]
+            return all(not (t or {}).get("teamId") for t in teams)
     return False
 
 
@@ -505,7 +524,9 @@ def game_ids_for_season(store: str, season: int) -> set[str]:
                 break
     # leaguegamelog omits the play-in (type 5) and the NBA Cup final (type 6);
     # the -data per-game datasets include both (owner, 2026-09-30), so they are
-    # indexed from the schedule. Preseason / All-Star / international stay out.
+    # indexed from the schedule. Preseason / All-Star / international stay out,
+    # and so does a game not yet final (gameStatus 1 or 2): the schedule lists it
+    # months ahead, and capturing it then stored empty files.
     sched = payload_path(store, "scheduleleaguev2", season, None)
     if sched.exists():
         try:
@@ -518,7 +539,7 @@ def game_ids_for_season(store: str, season: int) -> set[str]:
         for day in days:
             for game in day.get("games") or []:
                 gid = str(game.get("gameId") or "").zfill(10)
-                if gid[2:3] in ("5", "6"):
+                if gid[2:3] in ("5", "6") and game.get("gameStatus") not in (1, 2):
                     gids.add(gid)
     return gids
 

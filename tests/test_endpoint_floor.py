@@ -37,12 +37,13 @@ def test_endpoints_without_a_floor_are_never_skipped() -> None:
 def test_floor_is_inclusive_at_the_boundary() -> None:
     """Season == floor must be KEPT, not skipped.
 
-    The off-by-one here is the whole risk: boxscorematchupsv3 probes empty
-    through 2016-17 and populates from 2017-18, so 2017 is real data. An
-    exclusive comparison would drop a full season of matchup box scores.
+    The off-by-one here is the whole risk: seasons are END years, and
+    boxscorematchupsv3 is empty through 2016-17 (dir 2017) and populates from
+    2017-18, so 2018 is real data. An exclusive comparison would drop a full
+    season of matchup box scores.
     """
     floor = ENDPOINT_MIN_SEASON["boxscorematchupsv3"]
-    assert floor == 2017
+    assert floor == 2018
     assert _skip_endpoint("boxscorematchupsv3", floor - 1)
     assert not _skip_endpoint("boxscorematchupsv3", floor)
     assert not _skip_endpoint("boxscorematchupsv3", floor + 1)
