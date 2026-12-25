@@ -38,7 +38,10 @@ which would resync the venv under a running multi-hour sweep.
   Inside the Game blueprint reports from **www.nba.com** (never stats.nba.com:
   game ids come from hoopR-nba-stats-data's published schedule master), one
   `blueprint/{E}/{game_id}.json` per finished game from 2026-27, on the
-  **Windows box** (residential), daily by a scheduled task (RUNBOOK.md). `ENDPOINT_MIN_SEASON`
+  **Windows box** (residential), daily by a scheduled task (RUNBOOK.md).
+  `06_player_endpoints` captures `playerawards` and `commonplayerinfo` per player, by
+  hand, into `{endpoint}/players/{player_id}.json`: some player ids read as a year, so
+  never store them beside the `{endpoint}/{season}` captures. `ENDPOINT_MIN_SEASON`
   + `_skip_endpoint()` (now in `_capture_runtime.py`) remain the single owner
   of per-endpoint season floors.
 - `endpoints.py` — declarative capture registry; each endpoint's parameter
