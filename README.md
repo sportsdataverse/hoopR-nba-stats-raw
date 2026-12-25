@@ -1,17 +1,22 @@
-# hoopR-nba-stats-raw
+# **hoopR-nba-stats-raw** <a href='https://hoopR.sportsdataverse.org/'><img alt="hoopR hex logo" src='https://raw.githubusercontent.com/sportsdataverse/hoopR/main/logo.png' align="right" width="20%" min-width="100px"/></a>
 
-Raw cache of NBA Stats API (`stats.nba.com`) JSON. The scrapers here fill
-`nba_stats/json/` — per-game payloads (`{endpoint}/{season}/{game_id}.json`),
-season-level payloads (`{endpoint}/{season}/{variant}.json` or flat
-`{endpoint}/{season}.json`), and per-period boxscores — and commit them to
-git, one commit per season. The sibling `hoopR-nba-stats-data` compiles and
-releases; it reads this tree and never writes it. Per-season tarballs of the
-store are published as GitHub Release assets under the `nba-stats-raw-json`
-tag (`.bundles/nba_stats_json_YYYY.tar.gz`).
+**Raw stats.nba.com data: one JSON file per game, endpoint and season, saved daily in season and built into tables by `hoopR-nba-stats-data`.**
 
-Seasons are labelled by **END year**: `1996` = 1995-96, `2026` = 2025-26.
+<!-- badges: start -->
 
-## hoopR NBA Stats workflow diagram
+[![tests](https://img.shields.io/github/actions/workflow/status/sportsdataverse/hoopR-nba-stats-raw/tests.yml?branch=main&label=tests&logo=github&style=for-the-badge)](https://github.com/sportsdataverse/hoopR-nba-stats-raw/actions/workflows/tests.yml?query=branch%3Amain)
+[![orphan scripts](https://img.shields.io/github/actions/workflow/status/sportsdataverse/hoopR-nba-stats-raw/orphan_scripts.yml?branch=main&label=orphan%20scripts&logo=github&style=for-the-badge)](https://github.com/sportsdataverse/hoopR-nba-stats-raw/actions/workflows/orphan_scripts.yml?query=branch%3Amain)
+[![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-blue.svg?style=for-the-badge)](https://github.com/sportsdataverse/hoopR-nba-stats-raw/blob/main/LICENSE)
+[![Contributors](https://img.shields.io/github/contributors/sportsdataverse/hoopR-nba-stats-raw?style=for-the-badge)](https://github.com/sportsdataverse/hoopR-nba-stats-raw/graphs/contributors)
+[![GitHub stars](https://img.shields.io/github/stars/sportsdataverse/hoopR-nba-stats-raw?logo=github&style=for-the-badge)](https://github.com/sportsdataverse/hoopR-nba-stats-raw)
+[![X Follow](https://img.shields.io/twitter/follow/SportsDataverse?color=blue&label=%40SportsDataverse&logo=x&style=for-the-badge)](https://x.com/SportsDataverse)
+
+<!-- badges: end -->
+
+## **hoopR NBA Stats workflow diagram**
+
+This repository saves what stats.nba.com returns. [`hoopR-nba-stats-data`](https://github.com/sportsdataverse/hoopR-nba-stats-data)
+compiles it into one table per season and publishes the releases.
 
 ```mermaid
   graph LR;
@@ -53,8 +58,8 @@ flowchart TB;
 
     subgraph B[hoopR-nba-stats-data];
         direction TB;
-        B0[scripts/daily_nba_stats_python_processor.sh]-->B1[python/nba_data_build/pipeline_cli.py];
-        B1[python/nba_data_build/pipeline_cli.py]-->B2[python/nba_data_build/build.py];
+        B0[scripts/daily_nba_stats_python_processor.sh]-->B1[python/nba_data_build/reshape];
+        B1[python/nba_data_build/reshape]-->B2[python/nba_data_build/build.py];
         B2[python/nba_data_build/build.py]-->B3[python/nba_data_build/master.py];
         B3[python/nba_data_build/master.py]-->B4[python/nba_data_build/docs.py];
     end;
@@ -85,51 +90,39 @@ flowchart TB;
     B-->C;
 ```
 
-`scripts/daily_refresh.sh` (raw, droplet cron) and
+`scripts/daily_refresh.sh` (raw) and
 `scripts/daily_nba_stats_python_processor.sh` (data) are the drivers; the raw side
 also publishes whole-season JSON bundles to its own `nba-stats-raw-json` release.
 Stage numbers are intended build order, not run order.
 
-[hoopR-mbb-raw repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-mbb-raw)
+## **What it produces**
 
-[hoopR-mbb-data repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-mbb-data)
+The files are committed here, one commit per season. A season is the year it ends in: `2026` is 2025-26.
 
-[hoopR-nba-raw repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-nba-raw)
+| Folder or file | What it holds |
+|---|---|
+| `nba_stats/json/{endpoint}/{season}/{game_id}.json` | Play-by-play, box scores and other per-game endpoints |
+| `nba_stats/json/{endpoint}/{season}/{variant}.json` | Season endpoints, one file per season type and mode |
+| `nba_stats/json/{endpoint}/{season}.json` | Season endpoints with a single answer, such as the draft |
 
-[hoopR-nba-data repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-nba-data)
+The whole store is also published as one archive per season (`nba_stats_json_YYYY.tar.gz`) on the
+[`nba-stats-raw-json`](https://github.com/sportsdataverse/hoopR-nba-stats-raw/releases/tag/nba-stats-raw-json) release, which is much
+faster than reading the files one by one.
 
-[hoopR-nba-stats-raw repository (source: NBA Stats)](https://github.com/sportsdataverse/hoopR-nba-stats-raw)
+## **Usage**
 
-[hoopR-nba-stats-data repository (source: NBA Stats)](https://github.com/sportsdataverse/hoopR-nba-stats-data)
+### **Use the data**
 
-[ncaa-mbb-hoops-raw repository (source: stats.ncaa.org)](https://github.com/sportsdataverse/ncaa-mbb-hoops-raw)
+Most people want the finished tables, not these files. [`hoopR`](https://hoopR.sportsdataverse.org/) loads them in R, and
+[`sportsdataverse`](https://py.sportsdataverse.org/) loads them in Python.
 
-[ncaa-mbb-hoops-data repository (source: stats.ncaa.org)](https://github.com/sportsdataverse/ncaa-mbb-hoops-data)
+- **Reprocess or recreate:** every sweep skips files already saved, so running one again fetches only what is missing. To fetch a file again, delete it first.
+- **To rebuild the tables** from the saved files, use `hoopR-nba-stats-data`.
 
-[hoopR-kp-data repository (source: KenPom, dormant)](https://github.com/sportsdataverse/hoopR-kp-data)
+### **Run order**
 
-## Setup
-
-```sh
-uv sync --dev            # this repo's own .venv (sportsdataverse + curl_cffi)
-uv run pytest            # offline unit tests, no network
-```
-
-Scrape drivers resolve the interpreter via `scripts/_venv.sh` (override with
-`NBA_VENV_PYTHON`) — they deliberately do NOT use `uv run`, which would resync
-the venv under a running sweep. Scrapes need ProxyBonanza creds
-(`PROXY_ENDPOINT` / `PROXY_KEY` / `PROXY_PKG`): the backfill and repair
-drivers read them from `~/.Renviron`; the droplet cron sources
-`~/.config/sdv/env`. Values are never echoed or committed.
-
-**Run scrapes from a residential IP only** — stats.nba.com *hangs* (never
-errors) on datacenter/cloud IPs.
-
-## Run order
-
-Daily flow (runs unattended on the sdv-data **droplet cron**, not GitHub
-Actions — deploy details in
-`hoopR-nba-stats-data/scripts/P0_DROPLET_RUNBOOK.md`):
+Daily flow (runs unattended as a scheduled job on a SportsDataverse server, not in GitHub
+Actions):
 
 ```sh
 bash scripts/daily_refresh.sh    # current END-year season sweep, then commit+push
@@ -196,7 +189,7 @@ Pace/behavior tuning is env-only: `SCRAPE_WORKERS`,
 `SESSION_MAX_SECS`, `SESSION_SERVER_ERR_RETRIES` (see `CLAUDE.md` for the
 full table and defaults).
 
-## Resume story
+### **Resume story**
 
 Every stage is idempotent and re-runnable:
 
@@ -204,7 +197,7 @@ Every stage is idempotent and re-runnable:
   Ctrl-C + rerun only fetches what's missing. Writes are atomic
   (tmp + rename); `*.json.tmp` is gitignored.
 - **supervise_sweep.sh** relaunches a died sweep (each restart resumes),
-  stops cleanly on "sweep complete", and gives up after `MAX_RESTARTS` so a
+  stops when every stage succeeds, and gives up after `MAX_RESTARTS` so a
   real crash loop surfaces.
 - **commit_raw_json.sh / commit_loop.sh** are safe to re-run any time: only
   seasons with new or changed files produce a commit. The commit subject
@@ -216,7 +209,7 @@ Every stage is idempotent and re-runnable:
   disk. Deleted files are tracked in git, so `git checkout -- nba_stats/`
   undoes a bad run.
 
-## Repository layout
+## **Repository layout**
 
 <!-- BEGIN GENERATED: layout -->
 
@@ -259,7 +252,7 @@ hoopR-nba-stats-raw/
 
 <!-- END GENERATED: layout -->
 
-## Reports & explainers
+## **Reports & explainers**
 
 <!-- BEGIN GENERATED: reports -->
 
@@ -269,7 +262,7 @@ hoopR-nba-stats-raw/
 
 <!-- END GENERATED: reports -->
 
-## Automation & status
+## **Automation & status**
 
 <!-- BEGIN GENERATED: status -->
 
@@ -284,14 +277,24 @@ hoopR-nba-stats-raw/
 
 <!-- END GENERATED: status -->
 
-## Consumers
+## **Consumers**
 
 The packages that read what this repo produces:
 
-- **R:** [hoopR](https://hoopR.sportsdataverse.org) — docs at <https://hoopR.sportsdataverse.org>
-- **Python:** [`sportsdataverse.nba (raw-store backend)`](https://github.com/sportsdataverse/sportsdataverse-py) — docs at <https://py.sportsdataverse.org>
+- **R:** [hoopR](https://hoopR.sportsdataverse.org): docs at <https://hoopR.sportsdataverse.org>
+- **Python:** [`sportsdataverse.nba (raw-store backend)`](https://github.com/sportsdataverse/sportsdataverse-py): docs at <https://py.sportsdataverse.org>
 
-## Stage inventory
+Related repositories:
+
+- [hoopR-mbb-raw repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-mbb-raw)
+- [hoopR-mbb-data repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-mbb-data)
+- [hoopR-nba-raw repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-nba-raw)
+- [hoopR-nba-data repository (source: ESPN)](https://github.com/sportsdataverse/hoopR-nba-data)
+- [hoopR-nba-stats-data repository (source: NBA Stats)](https://github.com/sportsdataverse/hoopR-nba-stats-data)
+- [ncaa-mbb-hoops-raw repository (source: stats.ncaa.org)](https://github.com/sportsdataverse/ncaa-mbb-hoops-raw)
+- [ncaa-mbb-hoops-data repository (source: stats.ncaa.org)](https://github.com/sportsdataverse/ncaa-mbb-hoops-data)
+
+## **Stage inventory**
 
 Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `scripts/*.sh` drivers by number or name):
 
@@ -303,7 +306,85 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/nba_stats_20_refill_empty.py`
 - `python/nba_stats_99_schedule_master_creation.py`
 
-## License
+## **Maintainer setup**
+
+- **Python 3 with [uv](https://docs.astral.sh/uv/).** These are the checks `tests.yml` runs:
+
+  ```sh
+  uv sync --frozen --dev
+  uv run pytest -q -m "not archive"
+  uv run ruff check python tests
+  for f in scripts/*.sh; do bash -n "$f"; done
+  ```
+
+Scrape drivers resolve the interpreter via `scripts/_venv.sh` (override with
+`NBA_VENV_PYTHON`) — they deliberately do NOT use `uv run`, which would resync
+the venv under a running sweep. Scrapes need ProxyBonanza creds
+(`PROXY_ENDPOINT` / `PROXY_KEY` / `PROXY_PKG`): the backfill and repair
+drivers read them from `~/.Renviron`; the scheduled job reads
+`~/.config/sdv/env`. Values are never echoed or committed.
+
+**Run scrapes from a residential IP only** — stats.nba.com *hangs* (never
+errors) on datacenter/cloud IPs.
+
+- **Secrets (names only):** `SDV_GH_TOKEN` lets a push start the builds in `hoopR-nba-stats-data`.
+- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## **The SportsDataverse**
+
+`hoopR-nba-stats-raw` is part of the [SportsDataverse](https://sportsdataverse.org/), a set of
+open-source packages for sports data. It stores the raw stats.nba.com data behind the tables that `hoopR` and the Python package load.
+
+| Package | Sport / Scope |
+|---|---|
+| [**cfbfastR**](https://cfbfastR.sportsdataverse.org/) | College football |
+| [**hoopR**](https://hoopR.sportsdataverse.org/) | Men's basketball (NBA and NCAA) |
+| [**wehoop**](https://wehoop.sportsdataverse.org/) | Women's basketball (WNBA and NCAA) |
+| [**fastRhockey**](https://fastRhockey.sportsdataverse.org/) | Hockey (NHL and PWHL) |
+| [**baseballr**](https://billpetti.github.io/baseballr/) | Baseball (MLB, MiLB, NCAA) |
+| [**softballR**](https://github.com/sportsdataverse/softballR) | College softball |
+| [**oddsapiR**](https://oddsapiR.sportsdataverse.org/) | Sports betting odds |
+| [**recruitR**](https://recruitR.sportsdataverse.org/) | College football recruiting |
+| [**usfootballR**](https://usfootballR.sportsdataverse.org/) | US soccer |
+| [**cfbseedR**](https://cfbseedR.sportsdataverse.org/) · [**cfb4th**](https://cfb4th.sportsdataverse.org/) | CFB playoff simulation · fourth-down decisions |
+| [**cfbplotR**](https://cfbplotR.sportsdataverse.org/) · [**sdvplotR**](https://sdvplotR.sportsdataverse.org/) · [**sportyR**](https://sportyR.sportsdataverse.org/) | Logos, colors, tables · playing surfaces |
+| [**sportsdataverse-R**](https://r.sportsdataverse.org/) | Umbrella R metapackage |
+| [**sportsdataverse-py**](https://py.sportsdataverse.org/) · [**sportsdataverse.js**](https://js.sportsdataverse.org/) | Python and Node.js |
+
+See the full ecosystem at [sportsdataverse.org](https://sportsdataverse.org/).
+
+## **Follow the [SportsDataverse](https://x.com/SportsDataverse) on X and star this repo**
+
+[![X Follow](https://img.shields.io/twitter/follow/SportsDataverse?color=blue&label=%40SportsDataverse&logo=x&style=for-the-badge)](https://x.com/SportsDataverse)
+
+[![GitHub stars](https://img.shields.io/github/stars/sportsdataverse/hoopR-nba-stats-raw.svg?color=eee&logo=github&style=for-the-badge&label=Star%20hoopR--nba--stats--raw&maxAge=2592000)](https://github.com/sportsdataverse/hoopR-nba-stats-raw)
+
+## **Our Authors**
+
+- [Saiem Gilani](https://x.com/saiemgilani)
+  <a href="https://x.com/saiemgilani" target="blank"><img src="https://img.shields.io/twitter/follow/saiemgilani?color=blue&label=%40saiemgilani&logo=x&style=for-the-badge" alt="@saiemgilani" /></a>
+  <a href="https://github.com/saiemgilani" target="blank"><img src="https://img.shields.io/github/followers/saiemgilani?color=eee&logo=Github&style=for-the-badge" alt="@saiemgilani" /></a>
+
+Contributors: Jason Lee, Billy Fryer and Ross Drucker.
+
+## **Code of Conduct**
+
+This project has a [Code of Conduct](CODE_OF_CONDUCT.md). By contributing, you agree to follow it.
+
+## **Citations**
+
+To cite this data in publications, please use:
+
+```bibtex
+@misc{hoopR_nba_stats_raw,
+  author = {Gilani, Saiem},
+  title = {hoopR-nba-stats-raw: raw NBA Stats data for the SportsDataverse},
+  url = {https://github.com/sportsdataverse/hoopR-nba-stats-raw},
+  year = {2023}
+}
+```
+
+## **License**
 
 The data in this repository and its releases is licensed under the [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); see [LICENSE](LICENSE). You may share and adapt SportsDataverse's part of it for any purpose, including commercially, as long as you give credit. Suggested credit: "Data: SportsDataverse (sportsdataverse.org), CC BY 4.0."
 
