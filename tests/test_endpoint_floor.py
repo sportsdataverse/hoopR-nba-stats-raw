@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 from nba_stats_raw_scrape._capture_runtime import ENDPOINT_MIN_SEASON, _skip_endpoint
+from nba_stats_raw_scrape.period_capture import season_of
 
 # Real NBA seasons the scraper sweeps (start-year encoding).
 REAL_SEASONS = (1996, 2005, 2015, 2016, 2020, 2026)
@@ -37,16 +38,28 @@ def test_endpoints_without_a_floor_are_never_skipped() -> None:
 def test_floor_is_inclusive_at_the_boundary() -> None:
     """Season == floor must be KEPT, not skipped.
 
-    The off-by-one here is the whole risk: seasons are END years, and
-    boxscorematchupsv3 is empty through 2016-17 (dir 2017) and populates from
-    2017-18, so 2018 is real data. An exclusive comparison would drop a full
-    season of matchup box scores.
+    The off-by-one here is the whole risk: floors are START years, and
+    boxscorematchupsv3 is empty through 2016-17 and populates from 2017-18, so
+    2017 is real data. An exclusive comparison would drop a full season of
+    matchup box scores.
     """
     floor = ENDPOINT_MIN_SEASON["boxscorematchupsv3"]
-    assert floor == 2018
+    assert floor == 2017
     assert _skip_endpoint("boxscorematchupsv3", floor - 1)
     assert not _skip_endpoint("boxscorematchupsv3", floor)
     assert not _skip_endpoint("boxscorematchupsv3", floor + 1)
+
+
+@pytest.mark.parametrize("endpoint", ["boxscorematchupsv3", "boxscoredefensivev2"])
+def test_matchup_floors_keep_2017_18_and_skip_2016_17(endpoint: str) -> None:
+    """The boundary by real game id, the way stage 02 asks it.
+
+    ``season_of`` answers the END-year store dir and the stage subtracts 1. A
+    floor written as an END year (2018, for a day in December 2026) skipped
+    2017-18, whose 1,393 stored games have rows.
+    """
+    assert not _skip_endpoint(endpoint, season_of("0021700001") - 1)
+    assert _skip_endpoint(endpoint, season_of("0021600001") - 1)
 
 
 def test_gamerotation_floor_is_honoured_whatever_it_is_set_to() -> None:
