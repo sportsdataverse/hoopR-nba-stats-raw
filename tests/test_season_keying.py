@@ -60,3 +60,18 @@ def test_game_index_adds_play_in_and_cup_final_from_the_schedule(tmp_path) -> No
         encoding="utf-8",
     )
     assert rt.game_ids_for_season(str(tmp_path), 2026) == {"0022500001", "0052500101", "0062500001"}
+
+
+def test_game_index_leaves_out_a_play_in_or_cup_final_not_yet_final(tmp_path) -> None:
+    """The schedule lists them months ahead (gameStatus 1); captured then, their files are empty."""
+    games = [
+        {"gameId": "0062600001", "gameStatus": 1},
+        {"gameId": "0052600101", "gameStatus": 2},
+        {"gameId": "0052600111", "gameStatus": 3},
+    ]
+    sched = tmp_path / "scheduleleaguev2" / "2027.json"
+    sched.parent.mkdir(parents=True)
+    sched.write_text(
+        json.dumps({"leagueSchedule": {"gameDates": [{"games": games}]}}), encoding="utf-8"
+    )
+    assert rt.game_ids_for_season(str(tmp_path), 2027) == {"0052600111"}
