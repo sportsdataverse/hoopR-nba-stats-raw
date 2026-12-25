@@ -2,7 +2,7 @@
 #
 # commit_loop.sh — keep the captured store committed while a sweep runs.
 #
-# nba_stats_01_raw_json_scrape.py only writes files; nothing commits them. On a multi-hour
+# The capture stages only write files; nothing commits them. On a multi-hour
 # backfill that leaves gigabytes of captured payloads sitting untracked, so a
 # crashed box or a full disk loses work that cost real requests against a shared
 # stats-host budget.
@@ -15,7 +15,7 @@
 #
 # <watch_pid> is the process to follow -- normally the launcher's own $$, since
 # run_backfill.sh knows exactly when its sweep ends. Without it the loop falls
-# back to `pgrep -f nba_stats_01_raw_json_scrape`, which does NOT work under Git Bash on
+# back to `pgrep -f nba_stats_0[123]_`, which does NOT work under Git Bash on
 # Windows: pgrep cannot see native python.exe command lines, so it reported
 # "not running" mid-sweep and the loop exited after a single pass. Pass the pid.
 #
@@ -43,7 +43,7 @@ _sweep_running() {
         kill -0 "$WATCH_PID" 2>/dev/null
         return $?
     fi
-    pgrep -f "scrape_raw[_]json" > /dev/null 2>&1
+    pgrep -f "nba_stats_0[123]_" > /dev/null 2>&1
 }
 
 log "commit loop started (interval ${INTERVAL}s, watching ${WATCH_PID:-<pgrep>})"

@@ -2,9 +2,9 @@
 #
 # supervise_sweep.sh
 #
-# Keep python/nba_stats_01_raw_json_scrape.py alive: relaunch on abnormal death, stop
-# cleanly once it prints "sweep complete", give up after MAX_RESTARTS so a
-# real crash loop surfaces instead of spinning forever. The sweep is
+# Keep the capture stages (scripts/run_pipeline.sh, stages 10, 11 and 12) alive:
+# relaunch when they fail or die, stop once they all exit 0, give up after
+# MAX_RESTARTS so a real crash loop surfaces instead of spinning forever. The sweep is
 # idempotent (on-disk payloads are skipped) so each restart resumes.
 #
 # Runs the sweep in the foreground of THIS shell so a silent process death is
@@ -17,10 +17,9 @@ set -u
 # PY: the venv carrying sportsdataverse (the raw store) + curl_cffi. Defaults
 # to this repo's own .venv; SWEEP_PY still overrides for other pairs.
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-NBA_VENV_PYTHON="${SWEEP_PY:-${NBA_VENV_PYTHON:-}}"
+export NBA_VENV_PYTHON="${SWEEP_PY:-${NBA_VENV_PYTHON:-}}"
 # shellcheck source=scripts/_venv.sh
 . "$REPO/scripts/_venv.sh"
-PY="$SDV_PY"
 # The resolver's last-resort ambient-python fallback is only safe with this
 # check -- see sdv_preflight in scripts/_venv.sh.
 sdv_preflight sportsdataverse.scrape.stats curl_cffi
@@ -33,13 +32,13 @@ log() { echo "[$(date -u '+%F %T')Z] $*" | tee -a "$WD"; }
 log "supervisor start: seasons=$SEASONS max_restarts=$MAX_RESTARTS"
 n=0
 while :; do
-  RUN="$REPO/logs/nba_stats_01_raw_json_scrape_$(date -u +%Y%m%d_%H%M%S).log"
+  RUN="$REPO/logs/supervised_sweep_$(date -u +%Y%m%d_%H%M%S).log"
   log "launch #$((n + 1)) -> $RUN"
   ( cd "$REPO" && . "$HOME/.config/sdv/env" 2>/dev/null; \
-    PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 SCRAPE_WORKERS="${SCRAPE_WORKERS:-6}" \
-      "$PY" python/nba_stats_01_raw_json_scrape.py "$SEASONS" >> "$RUN" 2>&1 )
+    SCRAPE_WORKERS="${SCRAPE_WORKERS:-6}" \
+      bash scripts/run_pipeline.sh -m backfill -k 10,11,12 -s "$SEASONS" >> "$RUN" 2>&1 )
   rc=$?
-  if grep -q 'sweep complete' "$RUN"; then
+  if [ "$rc" -eq 0 ]; then
     log "SWEEP COMPLETE (rc=$rc) — supervisor exiting"
     break
   fi
