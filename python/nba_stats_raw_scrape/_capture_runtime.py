@@ -254,6 +254,7 @@ def _skip_endpoint(endpoint: str, season: int) -> bool:
 
 
 _last_call = 0.0
+_pace_lock = threading.Lock()
 
 
 def pace() -> None:
@@ -261,17 +262,19 @@ def pace() -> None:
 
     Env-only, so the pace is re-tunable without a code change. Unset (the
     default) means no pacing, which leaves the daily pipeline as it was.
-    shortcut: a minimum interval between calls (no bursts), enough for the
-    single-threaded season stage; a threaded caller would need a shared window.
+    The calls are spaced evenly, with no bursts, and the limit is shared by every
+    thread: each caller takes the next free moment and waits for it.
     """
     global _last_call
     hits = float(os.environ.get("STATS_RATE_HITS") or 0)
     window = float(os.environ.get("STATS_RATE_WINDOW") or 0)
-    if hits > 0 and window > 0:
-        wait = _last_call + window / hits - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-    _last_call = time.monotonic()
+    gap = window / hits if hits > 0 and window > 0 else 0.0
+    with _pace_lock:
+        now = time.monotonic()
+        _last_call = max(now, _last_call + gap) if gap else now
+        wait = _last_call - now
+    if wait > 0:
+        time.sleep(wait)
 
 
 #: V2 per-game endpoints where a played game has rows in every result set.

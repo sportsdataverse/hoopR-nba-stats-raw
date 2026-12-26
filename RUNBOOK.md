@@ -44,6 +44,7 @@ convention as the `-data` siblings' `nba_stats_NN_*_creation.py`.
 | 04 | `nba_stats_04_injury_report.py` | official injury report, per report date (`--check` sizes it; dates `LO:HI` as `YYYY-MM-DD`) | the date's own JSON (probed slots) | `15_injury_report.sh`; history: `scripts/backfill_injury_report.sh` (manual, ~58k probes) |
 | 05 | `nba_stats_05_game_reports.py` | nba.com Inside the Game blueprint game reports (www.nba.com, never stats.nba.com), one JSON per finished game under `blueprint/{END}/`, 2026-27 onward (`--check` sizes it) | the published schedule master (hoopR-nba-stats-data) + the season's own JSON | `ops/run_game_reports.sh`; daily: the Windows scheduled task below |
 | 06 | `nba_stats_06_player_endpoints.py` | `playerawards` and `commonplayerinfo`, one payload per player under `{endpoint}/players/` (`LO:HI` picks the players active in those seasons; `--check` sizes it, `--refresh` asks again) | the newest `commonallplayers` on disk (stage 01) | **no mode** — run manually, then `git add` the two `players/` folders: the season commit script leaves them out |
+| 07 | `nba_stats_07_gleague.py` | G League (league 20) plays, rotations, box scores and summaries, one JSON per finished game under `nbagl_stats/json/{endpoint}/{END}/`, newest season first (`--check` counts what is missing) | the season's `scheduleleaguev2`, which it fetches first | **no mode** — run manually: `timeout 280m .venv/bin/python python/nba_stats_07_gleague.py 2010:2026`, again until `--check` shows no gaps. The store is gitignored |
 | 10 | `nba_stats_10_leaguegamelog_player_topup.py` | PLAYER variant of `leaguegamelog` | — | **no mode** — run manually |
 | 20 | `nba_stats_20_refill_empty.py` | repair: empty `{}` payloads | the store | `20_refill_empty.sh` |
 | 99 | `nba_stats_99_schedule_master_creation.py` | schedule master + coverage index | the whole store | `30_schedule_master.sh` |
@@ -121,7 +122,7 @@ re-tuned without a code change:
 | `SDV_PY_NBA_STATS_TIMEOUT` | 90 | Per-request timeout (s) |
 | `REFILL_APPLY` | 1 | `0` = stage 20 censuses only, refetches nothing |
 | `DRY_RUN` | 0 | `1` = print the stage plan and exit |
-| `STATS_RATE_HITS` / `STATS_RATE_WINDOW` | unset | Stage 01 makes at most HITS calls per WINDOW seconds; unset = no pacing |
+| `STATS_RATE_HITS` / `STATS_RATE_WINDOW` | unset | Stages 01 and 07 make at most HITS calls per WINDOW seconds, over all threads; unset = no pacing in 01, one a second in 07 |
 
 ## Layout — drivers vs operational tools
 
