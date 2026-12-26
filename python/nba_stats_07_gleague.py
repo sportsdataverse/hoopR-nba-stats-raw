@@ -132,7 +132,7 @@ def game_problem(endpoint: str, game_id: str, payload: dict) -> str | None:
     """Why a game answer must not be saved, or ``None`` if it is good.
 
     The NBA stages' ``is_v3_game_shell`` does not fit here: it reads a summary
-    without inactive players as unfinished, and most G League games have none.
+    without inactive players as unfinished, and many G League games have none (9 of 21 probed).
     """
     if endpoint == "gamerotation":
         answered = (payload.get("parameters") or {}).get("GameID")
