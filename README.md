@@ -231,6 +231,7 @@ hoopR-nba-stats-raw/
 │   ├── nba_stats_02_game_endpoints.py
 │   ├── nba_stats_03_period_boxscores.py
 │   ├── nba_stats_06_player_endpoints.py
+│   ├── nba_stats_07_gleague.py
 │   ├── nba_stats_10_leaguegamelog_player_topup.py
 │   ├── nba_stats_20_refill_empty.py
 │   └── nba_stats_99_schedule_master_creation.py
@@ -302,6 +303,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/nba_stats_02_game_endpoints.py`
 - `python/nba_stats_03_period_boxscores.py`
 - `python/nba_stats_06_player_endpoints.py`
+- `python/nba_stats_07_gleague.py`
 - `python/nba_stats_10_leaguegamelog_player_topup.py`
 - `python/nba_stats_20_refill_empty.py`
 - `python/nba_stats_99_schedule_master_creation.py`

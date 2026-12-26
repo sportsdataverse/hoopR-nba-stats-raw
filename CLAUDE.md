@@ -41,7 +41,8 @@ which would resync the venv under a running multi-hour sweep.
   **Windows box** (residential), daily by a scheduled task (RUNBOOK.md).
   `06_player_endpoints` captures `playerawards` and `commonplayerinfo` per player, by
   hand, into `{endpoint}/players/{player_id}.json`: some player ids read as a year, so
-  never store them beside the `{endpoint}/{season}` captures. `ENDPOINT_MIN_SEASON`
+  never store them beside the `{endpoint}/{season}` captures. `07_gleague` captures the
+  G League (league 20) by hand into its own gitignored store, `nbagl_stats/json`. `ENDPOINT_MIN_SEASON`
   + `_skip_endpoint()` (now in `_capture_runtime.py`) remain the single owner
   of per-endpoint season floors.
 - `endpoints.py` — declarative capture registry; each endpoint's parameter

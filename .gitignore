@@ -81,3 +81,7 @@ __pycache__/
 # release (scripts that hydrate a store download from it). Git tracked them
 # until the END re-key pushed 7 past GitHub's 100 MiB per-file limit.
 .bundles/
+
+# G League captures (stage 07) stay on the machine that made them until the
+# owner decides where to publish them.
+nbagl_stats/
