@@ -44,7 +44,7 @@ which would resync the venv under a running multi-hour sweep.
   never store them beside the `{endpoint}/{season}` captures. `07_gleague` captures the
   G League (league 20) by hand into its own gitignored store, `nbagl_stats/json`.
   `08_official_nba` captures **official.nba.com** (Last Two Minute reports, referee assignments;
-  never stats.nba.com); its pipeline stage 16 is in no mode yet, so it runs only with `-k 16`.
+  never stats.nba.com); pipeline stage 16, in the daily mode.
   `ENDPOINT_MIN_SEASON`
   + `_skip_endpoint()` (now in `_capture_runtime.py`) remain the single owner
   of per-endpoint season floors.

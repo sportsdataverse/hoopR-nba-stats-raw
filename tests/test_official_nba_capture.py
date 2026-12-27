@@ -388,10 +388,22 @@ def _pipeline(*args: str, **env: str) -> str:
     ).stdout  # fmt: skip
 
 
-@pytest.mark.parametrize("mode", ["daily", "backfill", "repair"])
-def test_the_stage_is_off_until_a_mode_lists_it(mode: str) -> None:
+@pytest.mark.parametrize(
+    ("mode", "runs"), [("daily", True), ("backfill", False), ("repair", False)]
+)
+def test_only_the_daily_run_has_the_stage(mode: str, runs: bool) -> None:
     out = _pipeline("-m", mode, DRY_RUN="1")
-    assert "would run" in out and "16_official_nba" not in out
+    assert ("16_official_nba" in out) == runs
+    if runs:  # before the commit stage, which saves what it wrote
+        assert out.index("16_official_nba") < out.index("40_commit")
+
+
+def test_a_hanging_site_does_not_hold_up_the_chain(tmp_path) -> None:
+    slow = tmp_path / "python"
+    slow.write_text("#!/bin/sh\nexec sleep 30\n")
+    slow.chmod(0o755)
+    out = _pipeline("-k", "16", NBA_VENV_PYTHON=str(slow), OFFICIAL_NBA_MAX_SECS="1")
+    assert "16_official_nba.sh failed (rc=124) -- advisory, continuing" in out
 
 
 def test_its_failure_does_not_stop_the_chain() -> None:

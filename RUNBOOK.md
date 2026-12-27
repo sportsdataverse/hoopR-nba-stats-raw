@@ -16,7 +16,7 @@ schedule-master rebuild, and neither having the other's.
 | 11 | `11_game_endpoints.sh` | Per-game whole-game payloads | yes | **yes** |
 | 12 | `12_period_boxscores.sh` | Per-period boxscores, sized from each game's persisted play-by-play | yes | **yes** |
 | 15 | `15_injury_report.sh` | Official NBA injury report (league PDFs on `ak-static.cms.nba.com`, not stats.nba.com; Akamai 403s the droplet IP, so it rotates the proxy pool when `PROXY_*` is set), yesterday..today ET; one JSON per date under `injury_report/{END}/`, only changed slots kept | yes | **yes** |
-| 16 | `16_official_nba.sh` | Last Two Minute reports and referee assignments from official.nba.com (not stats.nba.com; through the proxy pool when `PROXY_*` is set): what is not on disk yet, and the last 7 days again. **In no mode yet**: run it with `-k 16`, or add 16 to the daily `STAGES` before 40 to switch it on | yes | **yes** |
+| 16 | `16_official_nba.sh` | Last Two Minute reports and referee assignments from official.nba.com (not stats.nba.com; through the proxy pool when `PROXY_*` is set): what is not on disk yet, and the last 7 days again. | yes | **yes** |
 | 20 | `20_refill_empty.sh` | Deletes payloads persisted as empty and refetches them | yes | **yes** |
 | 30 | `30_schedule_master.sh` | Rebuilds the schedule master + coverage index | yes | no |
 | 40 | `40_commit.sh` | Commit + push, one commit per season | yes | no |
@@ -46,7 +46,7 @@ convention as the `-data` siblings' `nba_stats_NN_*_creation.py`.
 | 05 | `nba_stats_05_game_reports.py` | nba.com Inside the Game blueprint game reports (www.nba.com, never stats.nba.com), one JSON per finished game under `blueprint/{END}/`, 2026-27 onward (`--check` sizes it) | the published schedule master (hoopR-nba-stats-data) + the season's own JSON | `ops/run_game_reports.sh`; daily: the Windows scheduled task below |
 | 06 | `nba_stats_06_player_endpoints.py` | `playerawards` and `commonplayerinfo`, one payload per player under `{endpoint}/players/` (`LO:HI` picks the players active in those seasons; `--check` sizes it, `--refresh` asks again) | the newest `commonallplayers` on disk (stage 01) | **no mode** — run manually, then `git add` the two `players/` folders: the season commit script leaves them out |
 | 07 | `nba_stats_07_gleague.py` | G League (league 20) plays, rotations, box scores and summaries, one JSON per finished game under `nbagl_stats/json/{endpoint}/{END}/`, newest season first (`--check` counts what is missing) | the season's `scheduleleaguev2`, which it fetches first | **no mode** — run manually: `timeout 280m .venv/bin/python python/nba_stats_07_gleague.py 2010:2026`, again until `--check` shows no gaps. The store is gitignored |
-| 08 | `nba_stats_08_official_nba.py` | official.nba.com: one Last Two Minute report per listed game under `official_nba_l2m/{END}/` (2018-19 onward) and one file of referee assignments per day under `official_nba_referee_assignments/{END}/` (2015-12-02 onward; NBA, G League and WNBA in one file, so the WNBA twin needs no stage 08). `--check` counts what is stored, `--probe` also asks for games the list page leaves out | the season's list page; with `--probe` the stored assignments | `16_official_nba.sh`; history, by hand: `SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.sh`, then `SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe` for the reports the list pages leave out |
+| 08 | `nba_stats_08_official_nba.py` | official.nba.com: one Last Two Minute report per listed game under `official_nba_l2m/{END}/` (2018-19 onward) and one file of referee assignments per day under `official_nba_referee_assignments/{END}/` (2015-12-02 onward; NBA, G League and WNBA in one file, so the WNBA twin needs no stage 08). `--check` counts what is stored, `--probe` also asks for games the list page leaves out | the season's list page; with `--probe` the stored assignments | `16_official_nba.sh`; history, by hand: `OFFICIAL_NBA_MAX_SECS=0 SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.sh`, then `SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe` for the reports the list pages leave out |
 | 10 | `nba_stats_10_leaguegamelog_player_topup.py` | PLAYER variant of `leaguegamelog` | — | **no mode** — run manually |
 | 20 | `nba_stats_20_refill_empty.py` | repair: empty `{}` payloads | the store | `20_refill_empty.sh` |
 | 99 | `nba_stats_99_schedule_master_creation.py` | schedule master + coverage index | the whole store | `30_schedule_master.sh` |
@@ -73,7 +73,7 @@ nothing:
 
 | Mode | Seasons default | Stages | Workers |
 |---|---|---|---|
-| `daily` | current END-year season | `10,11,12,15,30,40` | 4 |
+| `daily` | current END-year season | `10,11,12,15,16,30,40` | 4 |
 | `backfill` | `1996:current` | `00,10,11,12,20,30,40,50` | 6 |
 | `repair` | current season | `20,30,40` | inherited |
 
@@ -147,6 +147,21 @@ bundle with git through `python/check_season_bundle.py`, and uploads only when e
 passed), and
 `run_inside_the_game.sh` (the Inside the Game season endpoints, stage 01 narrowed
 with `--endpoints`; its header has the run and watch commands).
+
+### official.nba.com (stage 08): what the files hold
+
+Files are kept as the league served them. When the history was saved (2026-12-27) they were
+checked against the game logs and `nba_stats_officials`: crews for 14,314 of 14,326 games since
+2015-12-02, and 3,353 of 3,354 report scores equal to the log. What to know before using them:
+
+- A postponed game is listed on the day it was first set for and again on the day it was played,
+  under one game id. A game that was called off is listed too. So join to the played games by
+  game id and date.
+- 2019-04-03 holds the NBA crews of April 4, so that day's 12 games have none here.
+- Some officials carry another `official_id` than in the box scores, eight of them in 2015-16 and
+  2016-17 and a few later: match those by name.
+- A crew changed late in the day can differ from the box score, by one official in most cases.
+- The report of 0022500392 gives the score as 119-114; the game log has 119-116.
 
 ### nba.com game reports (stage 05) — Windows box, daily
 
