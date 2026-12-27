@@ -62,7 +62,7 @@ current_season() {
 case "$MODE" in
   daily)
     SEASONS="${SEASONS:-$(current_season)}"
-    STAGES="${ONLY:-10,11,12,15,30,40}"
+    STAGES="${ONLY:-10,11,12,15,16,30,40}"
     export SCRAPE_WORKERS="${SCRAPE_WORKERS:-4}"
     # Re-fetch season-level payloads that already exist. Resume-on-presence froze
     # the WNBA twin's current-season leaguegamelog (the game index stages 11/12
@@ -105,7 +105,7 @@ LOG="logs/pipeline_${MODE}_$(date -u +%Y%m%d_%H%M%S).log"
 # failure there must not stop stage 40 from committing the payloads themselves.
 # Stage 15 is advisory too: the injury report is a separate source (league CDN,
 # PDF parser), and its failure must not cost the day's stats.nba.com capture.
-# So is stage 16 (official.nba.com), which no mode runs by default yet.
+# So is stage 16 (official.nba.com).
 NON_FATAL="15,16,30"
 
 {

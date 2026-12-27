@@ -177,7 +177,7 @@ tail -f logs/injury_report_backfill.log                       # watch it
 ```
 
 official.nba.com Last Two Minute reports (2018-19 onward) and referee assignments
-(2015-12-02 onward), pipeline stage 16; no scheduled run asks for them yet:
+(2015-12-02 onward), pipeline stage 16, part of the daily run:
 
 ```sh
 bash scripts/run_pipeline.sh -k 16                  # current season: what is missing, and the last 7 days again

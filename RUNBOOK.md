@@ -16,7 +16,7 @@ schedule-master rebuild, and neither having the other's.
 | 11 | `11_game_endpoints.sh` | Per-game whole-game payloads | yes | **yes** |
 | 12 | `12_period_boxscores.sh` | Per-period boxscores, sized from each game's persisted play-by-play | yes | **yes** |
 | 15 | `15_injury_report.sh` | Official NBA injury report (league PDFs on `ak-static.cms.nba.com`, not stats.nba.com; Akamai 403s the droplet IP, so it rotates the proxy pool when `PROXY_*` is set), yesterday..today ET; one JSON per date under `injury_report/{END}/`, only changed slots kept | yes | **yes** |
-| 16 | `16_official_nba.sh` | Last Two Minute reports and referee assignments from official.nba.com (not stats.nba.com; through the proxy pool when `PROXY_*` is set): what is not on disk yet, and the last 7 days again. **In no mode yet**: run it with `-k 16`, or add 16 to the daily `STAGES` before 40 to switch it on | yes | **yes** |
+| 16 | `16_official_nba.sh` | Last Two Minute reports and referee assignments from official.nba.com (not stats.nba.com; through the proxy pool when `PROXY_*` is set): what is not on disk yet, and the last 7 days again. | yes | **yes** |
 | 20 | `20_refill_empty.sh` | Deletes payloads persisted as empty and refetches them | yes | **yes** |
 | 30 | `30_schedule_master.sh` | Rebuilds the schedule master + coverage index | yes | no |
 | 40 | `40_commit.sh` | Commit + push, one commit per season | yes | no |
@@ -73,7 +73,7 @@ nothing:
 
 | Mode | Seasons default | Stages | Workers |
 |---|---|---|---|
-| `daily` | current END-year season | `10,11,12,15,30,40` | 4 |
+| `daily` | current END-year season | `10,11,12,15,16,30,40` | 4 |
 | `backfill` | `1996:current` | `00,10,11,12,20,30,40,50` | 6 |
 | `repair` | current season | `20,30,40` | inherited |
 

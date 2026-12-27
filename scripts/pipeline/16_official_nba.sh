@@ -5,12 +5,10 @@
 # runnable and idempotent -- run it directly, or let scripts/run_pipeline.sh
 # sequence it. See RUNBOOK.md for the stage table.
 #
-# NOT in any mode's default list yet: run it with `-k 16`, or add 16 to the daily
-# STAGES (before 40, which commits what it saved) to switch it on.
-#
 # Source is official.nba.com, NOT stats.nba.com. A daily run asks for the
 # finished days and listed reports that are not on disk, and again for the last
-# 7 days: about 30 requests, a minute at the default pace.
+# 7 days: about 30 requests, a minute at the default pace. Keep OFFICIAL_NBA_DELAY
+# at 1 or more: that is the crawl delay the site asks for.
 # History, by hand:  SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.sh
 #   then the reports the list pages leave out:  SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe bash ...
 #
