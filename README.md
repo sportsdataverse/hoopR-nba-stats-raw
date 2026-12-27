@@ -181,7 +181,8 @@ official.nba.com Last Two Minute reports (2018-19 onward) and referee assignment
 
 ```sh
 bash scripts/run_pipeline.sh -k 16                  # current season: what is missing, and the last 7 days again
-SEASONS=2016:2026 OFFICIAL_NBA_ARGS=--probe bash scripts/pipeline/16_official_nba.sh   # history, resumable
+SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.sh   # history, resumable
+SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe bash scripts/pipeline/16_official_nba.sh   # then the reports the list pages leave out
 ```
 
 Watch a running job live:

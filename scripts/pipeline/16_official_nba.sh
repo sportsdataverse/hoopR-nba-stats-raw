@@ -11,7 +11,8 @@
 # Source is official.nba.com, NOT stats.nba.com. A daily run asks for the
 # finished days and listed reports that are not on disk, and again for the last
 # 7 days: about 30 requests, a minute at the default pace.
-# History, by hand:  SEASONS=2016:2026 OFFICIAL_NBA_ARGS=--probe bash scripts/pipeline/16_official_nba.sh
+# History, by hand:  SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.sh
+#   then the reports the list pages leave out:  SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe bash ...
 #
 # Contract shared by every stage:
 #   * reads SEASONS (e.g. "2026" or "2016:2026") from the environment

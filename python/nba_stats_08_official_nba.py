@@ -15,17 +15,22 @@ Layout, one file per game or date, in the END-year season folder::
   fetched; one played in the last ``RECHECK_DAYS`` days is fetched again, because a report can
   change after it is posted (2026-27: 132 of 140 were last changed the day after the game, 7 two
   days after, 1 six days after). ``--probe`` also asks for the games of the stored assignments
-  that are not on the page: the 2018-19 and 2021-22 pages leave some out.
+  that are not on the page. The 2018-19 page leaves many out (9 of 45 unlisted games tried had a
+  report) and 2019-20 to 2021-22 a few each; of 117 unlisted games tried in January 2022 and
+  December 2026 none had one. A game without a report is asked again on every ``--probe`` run.
 - **Assignments:** one request per finished day (US Eastern). A day not on disk is fetched and the
   last ``RECHECK_DAYS`` days are fetched again. The payload holds the NBA, the G League and the
   WNBA. A day without games (7 of the 92 to 2026-12-25) is not stored, so it is asked again.
-- A file is rewritten only when its content changed, and an answer with nothing in it never
-  replaces a stored one.
-- Exit 1 when a fetch failed, or when a season under way has no listed report (the page has likely
-  moved). Each half stops after ``OFFICIAL_NBA_MAX_ERRORS`` failures in a row (default 5).
+- A file is rewritten only when its content changed, and never by an answer that lost a league's
+  games or the graded calls it had.
+- The first days of October also run the season just ended, whose last days they still cover.
+- Exit 1 when a fetch failed, or when a season under way has no listed report or a week without a
+  single crew (the page or feed has likely moved). Each half stops after
+  ``OFFICIAL_NBA_MAX_ERRORS`` failures in a row (default 5).
 
     python python/nba_stats_08_official_nba.py                    # the current season
-    python python/nba_stats_08_official_nba.py 2016:2026 --probe  # history
+    python python/nba_stats_08_official_nba.py 2016:2026          # history
+    python python/nba_stats_08_official_nba.py 2019:2022 --probe  # then the unlisted reports
     python python/nba_stats_08_official_nba.py --check 2016:2026  # count what is stored, no request
 
 Env: ``OFFICIAL_NBA_DELAY`` seconds between request starts (default 2), ``OFFICIAL_NBA_MAX_ERRORS``,
@@ -70,15 +75,19 @@ def _load(path: Path) -> dict:
 
 
 def _report_day(path: Path) -> dt.date:
-    return dt.date.fromisoformat(_load(path)["game"][0]["GameDate"][:10])
+    """The day a stored report's game was played; one without a readable date is always recent."""
+    try:
+        return dt.date.fromisoformat(str(_load(path)["game"][0].get("GameDate"))[:10])
+    except ValueError:
+        return dt.date.max
 
 
-def _has_calls(report: dict) -> bool:
-    return bool(report.get("l2m"))
+def _calls(report: dict) -> set[str]:
+    return {"l2m"} if report.get("l2m") else set()
 
 
-def _has_games(assignments: dict) -> bool:
-    return any(block["Table"]["rows"] for block in assignments.values())
+def _leagues(assignments: dict) -> set[str]:
+    return {league for league, block in assignments.items() if block["Table"]["rows"]}
 
 
 def assigned_game_ids(folder: Path) -> list[str]:
@@ -125,13 +134,19 @@ def capture(
     folder: Path,
     *,
     fetch: Callable[[str], dict],
-    has_content: Callable[[dict], bool],
+    parts: Callable[[dict], set[str]],
     max_errors: int,
 ) -> dict[str, int]:
-    """Fetch every key into ``folder/{key}.json``, writing only new or changed content."""
+    """Fetch every key into ``folder/{key}.json``, writing only new or changed content.
+
+    ``parts`` names the parts of a payload that hold rows: none means there is nothing to store,
+    and an answer without a part the stored file has does not replace it (``kept``).
+    """
     from sportsdataverse.errors import AssetFetchError, NoDataError
 
-    counts = dict.fromkeys(("asked", "new", "changed", "same", "empty", "missing", "failed"), 0)
+    counts = dict.fromkeys(
+        ("asked", "new", "changed", "same", "kept", "empty", "missing", "failed"), 0
+    )
     streak = 0
     for key in keys:
         path = folder / f"{key}.json"
@@ -153,16 +168,17 @@ def capture(
                 break
             continue
         streak = 0
-        if not has_content(payload):
+        stored = _load(path) if path.exists() else None
+        if stored is not None and (lost := parts(stored) - parts(payload)):
+            _log(f"{folder.parent.name} {key}: kept the stored file, the answer has no {lost}")
+            counts["kept"] += 1
+        elif not parts(payload):
             counts["empty"] += 1
-        elif not path.exists():
-            _write_atomic(path, payload)
-            counts["new"] += 1
-        elif _load(path) != payload:
-            _write_atomic(path, payload)
-            counts["changed"] += 1
-        else:
+        elif stored == payload:
             counts["same"] += 1
+        else:
+            _write_atomic(path, payload)
+            counts["new" if stored is None else "changed"] += 1
     return counts
 
 
@@ -173,12 +189,16 @@ def _no_credentials(exc: Exception) -> str:
 def capture_assignments(season: int, store: Path, today: dt.date, *, fetch, max_errors) -> dict:
     folder = store / ASSIGNMENTS / str(season)
     recent = today - dt.timedelta(days=RECHECK_DAYS)
-    days = [
-        d.isoformat()
-        for d in season_days(season, today)
-        if d >= recent or not (folder / f"{d}.json").exists()
-    ]
-    return capture(days, folder, fetch=fetch, has_content=_has_games, max_errors=max_errors)
+    finished = season_days(season, today)
+    days = [d.isoformat() for d in finished if d >= recent or not (folder / f"{d}.json").exists()]
+    counts = capture(days, folder, fetch=fetch, parts=_leagues, max_errors=max_errors)
+    # From November to April some league plays every week, and every day has an answer.
+    week = [folder / f"{d}.json" for d in finished if d >= recent]
+    in_season = end_year(today) == season and today.month in (11, 12, 1, 2, 3, 4)
+    if counts["missing"] or (in_season and not any(p.exists() for p in week)):
+        _log(f"season {season}: no crews where there must be some. Has the feed moved?")
+        counts["failed"] += 1
+    return counts
 
 
 def capture_reports(
@@ -206,15 +226,19 @@ def capture_reports(
         for g in ids
         if not (folder / f"{g}.json").exists() or _report_day(folder / f"{g}.json") >= recent
     ]
-    counts = capture(todo, folder, fetch=fetch, has_content=_has_calls, max_errors=max_errors)
+    counts = capture(todo, folder, fetch=fetch, parts=_calls, max_errors=max_errors)
     return {"listed": len(ids), **counts}
 
 
 def _seasons(spec: str | None, today: dt.date) -> list[int]:
-    if not spec:
-        return [end_year(today)]
-    lo, _, hi = spec.partition(":")
-    return list(range(int(lo), int(hi or lo) + 1))
+    current = end_year(today)
+    lo, _, hi = (spec or str(current)).partition(":")
+    seasons = list(range(int(lo), int(hi or lo) + 1))
+    # The season folder turns over on October 1, when September 30 is still to be asked for.
+    ended = end_year(today - dt.timedelta(days=RECHECK_DAYS + 1))
+    if current in seasons and ended not in seasons:
+        seasons.insert(0, ended)
+    return seasons
 
 
 def _check(seasons: list[int], store: Path, today: dt.date) -> int:

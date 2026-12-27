@@ -92,10 +92,11 @@ def _stored(root: Path) -> list[str]:
 def test_a_season_is_stored_one_file_per_report_and_day_with_games(site, tmp_path) -> None:
     assert _run("2027") == 0
     # one folder level above the season, which is all ops/commit_raw_json.sh stages
-    assert _stored(tmp_path) == [f"official_nba_l2m/2027/{OCTOBER}.json"]
-    assert json.loads((tmp_path / _stored(tmp_path)[0]).read_text()) == _json(
-        f"l2m_json_{OCTOBER}.json"
-    )
+    report, day = _stored(tmp_path)
+    assert report == f"official_nba_l2m/2027/{OCTOBER}.json"
+    assert day == "official_nba_referee_assignments/2027/2026-12-25.json"
+    assert json.loads((tmp_path / report).read_text()) == _json(f"l2m_json_{OCTOBER}.json")
+    assert json.loads((tmp_path / day).read_text()) == _json("referee_assignments_2026-12-25.json")
     days = [k for k in site.asked if k[:2] == "20" and len(k) == 10]
     assert (days[0], days[-1], len(days)) == ("2026-10-01", "2026-12-25", 86)  # never today
     assert sum(k.endswith(".json") for k in site.asked) == 140  # every listed report
@@ -120,7 +121,8 @@ def test_a_second_run_asks_only_for_what_is_missing_or_recent(site, tmp_path, mo
     assert site.asked == ["2026-01-05"] + [f"2026-06-{d:02d}" for d in range(9, 16)]
     # 9 to 12 June are stored and the feed now says "no games": the stored crews stay
     assert counts == {
-        "asked": 8, "new": 1, "changed": 0, "same": 0, "empty": 7, "missing": 0, "failed": 0,
+        "asked": 8, "new": 1, "changed": 0, "same": 0, "kept": 4, "empty": 3, "missing": 0,
+        "failed": 0,
     }  # fmt: skip
     assert json.loads((folder / "2026-06-13.json").read_text()) == GAMES
     assert (folder / "2026-06-09.json").read_bytes() == before
@@ -148,11 +150,65 @@ def test_a_stored_report_is_checked_again_for_seven_days(site, tmp_path, today, 
 
 def test_an_unchanged_answer_leaves_the_file_alone(site, tmp_path) -> None:
     folder = tmp_path / "x" / "2026"
-    keep = dict(fetch=lambda k: REPORT, has_content=stage._has_calls, max_errors=5)
+    keep = dict(fetch=lambda k: REPORT, parts=stage._calls, max_errors=5)
     assert stage.capture(["a"], folder, **keep)["new"] == 1
     os.utime(folder / "a.json", (1, 1))
     assert stage.capture(["a"], folder, **keep)["same"] == 1
     assert (folder / "a.json").stat().st_mtime == 1
+
+
+def test_an_answer_that_lost_a_league_does_not_replace_the_stored_day(tmp_path, capsys) -> None:
+    folder = tmp_path / stage.ASSIGNMENTS / "2026"
+    stage._write_atomic(folder / "2026-06-13.json", GAMES)
+    without_nba = {**GAMES, "nba": NO_GAMES["nba"]}  # the WNBA games are still there
+    counts = stage.capture(
+        ["2026-06-13"], folder, fetch=lambda d: without_nba, parts=stage._leagues, max_errors=5
+    )
+    assert counts["kept"] == 1 and json.loads((folder / "2026-06-13.json").read_text()) == GAMES
+    assert "kept the stored file, the answer has no {'nba'}" in capsys.readouterr().out
+
+
+def test_a_stored_report_without_a_date_is_asked_again(site, tmp_path) -> None:
+    undated = json.loads(json.dumps(REPORT))
+    undated["game"][0]["GameDate"] = None
+    stage._write_atomic(tmp_path / stage.L2M / "2026" / f"{FINALS_G5}.json", undated)
+    counts = stage.capture_reports(
+        2026, tmp_path, dt.date(2026, 9, 1), listed=lambda s: [FINALS_G5],
+        fetch=lambda g: nba_officiating.nba_l2m(g, raw=True), max_errors=5,
+    )  # fmt: skip
+    assert counts["changed"] == 1
+
+
+@pytest.mark.parametrize(
+    ("today", "answer", "failed"),
+    [
+        (dt.date(2026, 12, 26), NO_GAMES, 1),  # a December week without one crew
+        (dt.date(2026, 10, 3), NO_GAMES, 0),  # days without games are normal in early October
+        (dt.date(2026, 10, 3), None, 1),  # the feed itself is gone
+    ],
+)
+def test_a_dead_feed_fails_the_run(tmp_path, today, answer, failed) -> None:
+    def fetch(day):
+        if answer is None:
+            raise NoDataError("404")
+        return answer
+
+    counts = stage.capture_assignments(2027, tmp_path, today, fetch=fetch, max_errors=5)
+    assert counts["failed"] == failed
+
+
+@pytest.mark.parametrize(
+    ("spec", "today", "seasons"),
+    [
+        (None, dt.date(2026, 9, 30), [2026]),
+        (None, dt.date(2026, 10, 1), [2026, 2027]),  # September 30 is still to be asked for
+        ("2027", dt.date(2026, 10, 8), [2026, 2027]),  # what run_pipeline.sh passes
+        ("2027", dt.date(2026, 10, 9), [2027]),
+        ("2016:2018", dt.date(2026, 10, 1), [2016, 2017, 2018]),
+    ],
+)
+def test_the_season_just_ended_is_finished_in_october(spec, today, seasons) -> None:
+    assert stage._seasons(spec, today) == seasons
 
 
 def test_a_report_without_graded_calls_is_not_stored(tmp_path) -> None:
@@ -161,7 +217,7 @@ def test_a_report_without_graded_calls_is_not_stored(tmp_path) -> None:
         ["a"],
         folder,
         fetch=lambda k: {**REPORT, "l2m": []},
-        has_content=stage._has_calls,
+        parts=stage._calls,
         max_errors=5,
     )
     assert counts["empty"] == 1 and not folder.exists()
@@ -178,7 +234,7 @@ def test_a_block_stops_each_half_and_fails_the_run(site, tmp_path, capsys) -> No
 def test_a_blocked_list_page_fails_the_run(site, tmp_path) -> None:
     site.blocked = lambda key: "last-two-minute" in key
     assert _run("2027") == 1
-    assert _stored(tmp_path) == []
+    assert _stored(tmp_path) == ["official_nba_referee_assignments/2027/2026-12-25.json"]
 
 
 @pytest.mark.parametrize(("today", "failed"), [((2026, 10, 20), 0), ((2026, 11, 1), 1)])
@@ -244,7 +300,7 @@ def test_proxy_credentials_never_reach_the_log(tmp_path, capsys) -> None:
     def fetch(key):
         raise AssetFetchError("Cannot connect to proxy http://user:secret@1.2.3.4:80")
 
-    stage.capture(["a"], tmp_path, fetch=fetch, has_content=bool, max_errors=5)
+    stage.capture(["a"], tmp_path, fetch=fetch, parts=set, max_errors=5)
     out = capsys.readouterr().out
     assert "http://1.2.3.4:80" in out and "secret" not in out
 
@@ -261,6 +317,15 @@ def test_proxy_credentials_never_reach_the_log(tmp_path, capsys) -> None:
 def test_season_days(season: int, first: dt.date, last: dt.date) -> None:
     days = stage.season_days(season, dt.date(2026, 12, 26))
     assert (days[0], days[-1], len(days)) == (first, last, (last - first).days + 1)
+
+
+def test_the_feeds_first_day_is_stored(site, tmp_path, monkeypatch) -> None:
+    """Its G League and WNBA blocks have ``Table1`` inside ``Table``: needs sdv-py #2116."""
+    monkeypatch.setattr(stage, "season_days", lambda season, today: [dt.date(2015, 12, 2)])
+    assert _run("2016") == 0
+    (day,) = _stored(tmp_path)
+    assert day == "official_nba_referee_assignments/2016/2015-12-02.json"
+    assert stage._leagues(json.loads((tmp_path / day).read_text())) == {"nba"}
 
 
 def test_seasons_before_the_feeds_ask_nothing(site) -> None:

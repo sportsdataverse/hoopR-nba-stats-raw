@@ -12,5 +12,5 @@ sportsdataverse-py (`tests/nba/fixtures/official_nba/`).
 | `l2m_listing_2026-27.html` | `/2026-27-nba-officiating-last-two-minute-reports/` | 2026-12-26 | 140 reports |
 | `referee_assignments_2026-06-13.json` | `/wp-json/api/v1/get-game-officials?date=2026-06-13` | 2026-09-26 | NBA and WNBA games |
 | `referee_assignments_2026-12-24.json` | same, `date=2026-12-24` | 2026-12-26 | a day without games in any league |
+| `referee_assignments_2026-12-25.json` | same, `date=2026-12-25` | 2026-12-26 | 5 NBA games |
 | `referee_assignments_2015-12-02.json` | same, `date=2015-12-02` | 2026-12-26 | the feed's first day: 9 NBA games; the other leagues' blocks have `Table1` inside `Table` |
-| `referee_assignments_2026-12-27.json` | same, `date=2026-12-27` | 2026-12-26 | asked the evening before: no crews posted, all three blocks have that shape |
