@@ -27,6 +27,7 @@ jobs:
             python
             tests
             scripts
+            ops
             pyproject.toml
             uv.lock
           sparse-checkout-cone-mode: false
@@ -55,6 +56,6 @@ jobs:
         # not otherwise exercised by CI. This catches an unparseable script
         # before a nightly sweep discovers it at 06:30 UTC.
         run: |
-          for f in scripts/*.sh; do
+          for f in scripts/*.sh ops/*.sh; do
             bash -n "$f" || exit 1
           done
