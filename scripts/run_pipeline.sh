@@ -105,7 +105,8 @@ LOG="logs/pipeline_${MODE}_$(date -u +%Y%m%d_%H%M%S).log"
 # failure there must not stop stage 40 from committing the payloads themselves.
 # Stage 15 is advisory too: the injury report is a separate source (league CDN,
 # PDF parser), and its failure must not cost the day's stats.nba.com capture.
-NON_FATAL="15,30"
+# So is stage 16 (official.nba.com), which no mode runs by default yet.
+NON_FATAL="15,16,30"
 
 {
   echo "[run] mode=$MODE seasons=$SEASONS stages=$STAGES"

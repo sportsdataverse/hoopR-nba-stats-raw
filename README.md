@@ -176,6 +176,14 @@ bash scripts/backfill_injury_report.sh 2018-12-17:2026-06-30   # pace: INJ_RATE_
 tail -f logs/injury_report_backfill.log                       # watch it
 ```
 
+official.nba.com Last Two Minute reports (2018-19 onward) and referee assignments
+(2015-12-02 onward), pipeline stage 16; no scheduled run asks for them yet:
+
+```sh
+bash scripts/run_pipeline.sh -k 16                  # current season: what is missing, and the last 7 days again
+SEASONS=2016:2026 OFFICIAL_NBA_ARGS=--probe bash scripts/pipeline/16_official_nba.sh   # history, resumable
+```
+
 Watch a running job live:
 
 ```sh
@@ -232,6 +240,7 @@ hoopR-nba-stats-raw/
 │   ├── nba_stats_03_period_boxscores.py
 │   ├── nba_stats_06_player_endpoints.py
 │   ├── nba_stats_07_gleague.py
+│   ├── nba_stats_08_official_nba.py
 │   ├── nba_stats_10_leaguegamelog_player_topup.py
 │   ├── nba_stats_20_refill_empty.py
 │   └── nba_stats_99_schedule_master_creation.py
@@ -304,6 +313,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/nba_stats_03_period_boxscores.py`
 - `python/nba_stats_06_player_endpoints.py`
 - `python/nba_stats_07_gleague.py`
+- `python/nba_stats_08_official_nba.py`
 - `python/nba_stats_10_leaguegamelog_player_topup.py`
 - `python/nba_stats_20_refill_empty.py`
 - `python/nba_stats_99_schedule_master_creation.py`
