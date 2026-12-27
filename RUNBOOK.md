@@ -148,6 +148,20 @@ passed), and
 `run_inside_the_game.sh` (the Inside the Game season endpoints, stage 01 narrowed
 with `--endpoints`; its header has the run and watch commands).
 
+### official.nba.com (stage 08): what the files hold
+
+Files are kept as the league served them. When the history was saved (2026-12-27) they were
+checked against the game logs and `nba_stats_officials`: crews for 14,314 of 14,326 games since
+2015-12-02, and 3,353 of 3,354 report scores equal to the log. What to know before using them:
+
+- A postponed game is listed on the day it was first set for and again on the day it was played,
+  under one game id: take the last day.
+- 2019-04-03 holds the NBA crews of April 4, so that day's 12 games have none here.
+- Some officials carry another `official_id` than in the box scores, eight of them in 2015-16 and
+  2016-17 and a few later: match those by name.
+- A crew changed late in the day can differ from the box score, by one official in most cases.
+- The report of 0022500392 gives the score as 119-114; the game log has 119-116.
+
 ### nba.com game reports (stage 05) — Windows box, daily
 
 The blueprint reports live on www.nba.com, verified only from a residential
