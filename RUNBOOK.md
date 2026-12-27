@@ -141,7 +141,10 @@ re-tuned without a code change:
 `ops/` holds recurring operational tools that are **not** pipeline stages and
 are run by hand: `supervise_sweep.sh` (crash-restart wrapper),
 `commit_loop.sh` (commits a long sweep as it runs), `commit_raw_json.sh`,
-`refill_empty_payloads.sh`, `publish_season_bundles.sh`, and
+`refill_empty_payloads.sh`, `publish_season_bundles.sh` (or, with no checkout of the
+store, the `Publish season bundles` workflow: it builds with the same script, compares each
+bundle with git through `python/check_season_bundle.py`, and uploads only when every season
+passed), and
 `run_inside_the_game.sh` (the Inside the Game season endpoints, stage 01 narrowed
 with `--endpoints`; its header has the run and watch commands).
 

@@ -1,0 +1,148 @@
+# Rebuilds the per-season bundles (one tarball per season of nba_stats/json) on the `nba-stats-raw-json` release from this
+# commit, without a full clone. By hand only, and a dry run unless `publish` is ticked. Each bundle has to equal git file by
+# file (python/check_season_bundle.py), and nothing is uploaded unless every season asked for passed. The replaced bundles
+# stay with the run for 90 days.
+name: Publish season bundles
+
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "One season (2024) or a range (2020:2024)"
+        default: "1994:2027"
+      publish:
+        description: "Replace the bundles on the release"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ops/publish_season_bundles.sh
+      - python/check_season_bundle.py
+      - .github/workflows/publish_season_bundles.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-season-bundles-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seasons: ${{ steps.plan.outputs.seasons }}
+    steps:
+      - id: plan
+        env:
+          # a pull request builds the smallest season
+          SEASONS: ${{ inputs.seasons || '1996' }}
+        run: |
+          [[ "$SEASONS" =~ ^[0-9]{4}(:[0-9]{4})?$ ]] || { echo "::error::seasons must look like 2024 or 2020:2024"; exit 1; }
+          list=$(seq "${SEASONS%%:*}" "${SEASONS##*:}" | jq -Rnc '[inputs]')
+          [ "$list" != "[]" ] || { echo "::error::$SEASONS is an empty range"; exit 1; }
+          echo "seasons=$list" >> "$GITHUB_OUTPUT"
+
+  bundle:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        season: ${{ fromJSON(needs.plan.outputs.seasons) }}
+    env:
+      SEASON: ${{ matrix.season }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          # one season of the store: a full checkout does not finish
+          sparse-checkout: |
+            /ops/
+            /python/check_season_bundle.py
+            /nba_stats/json/*/${{ matrix.season }}/
+            /nba_stats/json/*/${{ matrix.season }}.json
+          sparse-checkout-cone-mode: false
+
+      - name: Build
+        env:
+          DRY_RUN: "1"
+          BUNDLE_OUT_DIR: ${{ runner.temp }}/bundles
+        run: bash ops/publish_season_bundles.sh "$SEASON:$SEASON"
+
+      - name: Compare with git
+        run: python3 python/check_season_bundle.py "$RUNNER_TEMP/bundles/nba_stats_json_$SEASON.tar.gz" nba_stats/json "$SEASON"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundle-${{ matrix.season }}
+          path: ${{ runner.temp }}/bundles/*.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: bundle
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: nba-stats-raw-json
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bundle-*
+          path: new
+          merge-multiple: true
+
+      - name: Fetch the bundles that will be replaced
+        run: |
+          mkdir old
+          published=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[].name')
+          for bundle in new/*.tar.gz; do
+            name=$(basename "$bundle")
+            if grep -qxF "$name" <<< "$published"; then
+              gh release download "$TAG" --pattern "$name" --dir old
+            else
+              echo "$name is new on the release"
+            fi
+          done
+
+      - name: Keep them
+        uses: actions/upload-artifact@v7
+        with:
+          name: replaced-bundles
+          path: old/
+          compression-level: 0
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Upload
+        # One file per call: a multi-asset upload has silently dropped large assets.
+        run: |
+          failed=0
+          for bundle in new/*.tar.gz; do
+            for attempt in 1 2 3; do
+              gh release upload "$TAG" "$bundle" --clobber && break
+              echo "::warning::$bundle: upload attempt $attempt failed"
+              sleep $((attempt * 15))
+            done
+          done
+          published=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | "\(.digest) \(.name)"')
+          for bundle in new/*.tar.gz; do
+            line="sha256:$(sha256sum "$bundle" | cut -d' ' -f1) $(basename "$bundle")"
+            if grep -qxF "$line" <<< "$published"; then
+              echo "published $line"
+            else
+              echo "::error::$(basename "$bundle") on the release is not the file that was built"
+              failed=1
+            fi
+          done
+          exit "$failed"
