@@ -150,11 +150,32 @@ def test_a_stored_report_is_checked_again_for_seven_days(site, tmp_path, today, 
 
 def test_an_unchanged_answer_leaves_the_file_alone(site, tmp_path) -> None:
     folder = tmp_path / "x" / "2026"
-    keep = dict(fetch=lambda k: REPORT, parts=stage._calls, max_errors=5)
+    keep = dict(fetch=lambda k: REPORT, rows=stage._calls, max_errors=5)
     assert stage.capture(["a"], folder, **keep)["new"] == 1
     os.utime(folder / "a.json", (1, 1))
     assert stage.capture(["a"], folder, **keep)["same"] == 1
     assert (folder / "a.json").stat().st_mtime == 1
+
+
+def _day(nba_games: int) -> dict:
+    """The feed's first day (9 NBA games) cut to ``nba_games``."""
+    day = _json("referee_assignments_2015-12-02.json")
+    del day["nba"]["Table"]["rows"][nba_games:]
+    return day
+
+
+@pytest.mark.parametrize(("games", "outcome"), [(1, "kept"), (4, "kept"), (5, "changed")])
+def test_an_answer_with_under_half_the_games_does_not_replace_the_day(
+    tmp_path, games, outcome
+) -> None:
+    folder = tmp_path / stage.ASSIGNMENTS / "2016"
+    stage._write_atomic(folder / "a.json", _day(9))
+    counts = stage.capture(
+        ["a"], folder, fetch=lambda d: _day(games), rows=stage._games, max_errors=5
+    )
+    assert counts[outcome] == 1
+    left = json.loads((folder / "a.json").read_text())
+    assert stage._games(left)["nba"] == (9 if outcome == "kept" else games)
 
 
 def test_an_answer_that_lost_a_league_does_not_replace_the_stored_day(tmp_path, capsys) -> None:
@@ -162,10 +183,10 @@ def test_an_answer_that_lost_a_league_does_not_replace_the_stored_day(tmp_path, 
     stage._write_atomic(folder / "2026-06-13.json", GAMES)
     without_nba = {**GAMES, "nba": NO_GAMES["nba"]}  # the WNBA games are still there
     counts = stage.capture(
-        ["2026-06-13"], folder, fetch=lambda d: without_nba, parts=stage._leagues, max_errors=5
+        ["2026-06-13"], folder, fetch=lambda d: without_nba, rows=stage._games, max_errors=5
     )
     assert counts["kept"] == 1 and json.loads((folder / "2026-06-13.json").read_text()) == GAMES
-    assert "kept the stored file, the answer has no {'nba'}" in capsys.readouterr().out
+    assert "kept the stored file" in capsys.readouterr().out
 
 
 def test_a_stored_report_without_a_date_is_asked_again(site, tmp_path) -> None:
@@ -182,9 +203,12 @@ def test_a_stored_report_without_a_date_is_asked_again(site, tmp_path) -> None:
 @pytest.mark.parametrize(
     ("today", "answer", "failed"),
     [
-        (dt.date(2026, 12, 26), NO_GAMES, 1),  # a December week without one crew
-        (dt.date(2026, 10, 3), NO_GAMES, 0),  # days without games are normal in early October
-        (dt.date(2026, 10, 3), None, 1),  # the feed itself is gone
+        (dt.date(2026, 11, 1), NO_GAMES, 1),  # from November to April a week without one crew
+        (dt.date(2027, 2, 20), NO_GAMES, 1),
+        (dt.date(2027, 4, 30), NO_GAMES, 1),
+        (dt.date(2026, 10, 31), NO_GAMES, 0),
+        (dt.date(2027, 7, 25), NO_GAMES, 0),  # the Olympic break of 2024 was such a week
+        (dt.date(2026, 10, 9), None, 5),  # the feed itself is gone: stopped after five
     ],
 )
 def test_a_dead_feed_fails_the_run(tmp_path, today, answer, failed) -> None:
@@ -217,7 +241,7 @@ def test_a_report_without_graded_calls_is_not_stored(tmp_path) -> None:
         ["a"],
         folder,
         fetch=lambda k: {**REPORT, "l2m": []},
-        parts=stage._calls,
+        rows=stage._calls,
         max_errors=5,
     )
     assert counts["empty"] == 1 and not folder.exists()
@@ -246,6 +270,24 @@ def test_no_list_page_is_normal_only_before_november(tmp_path, today, failed) ->
         2027, tmp_path, dt.date(*today), listed=no_page, fetch=None, max_errors=5
     )
     assert counts["failed"] == failed
+
+
+def test_a_refused_request_for_the_list_fails_that_season_only(tmp_path) -> None:
+    def refused(season: int):
+        raise ValueError("HTTP 400")
+
+    counts = stage.capture_reports(
+        2027, tmp_path, dt.date(2026, 12, 26), listed=refused, fetch=None, max_errors=5
+    )
+    assert counts == {"failed": 1}
+
+
+def test_a_refused_request_for_a_file_is_a_failure(tmp_path) -> None:
+    def refused(key: str):
+        raise ValueError("HTTP 400")
+
+    counts = stage.capture(["a", "b"], tmp_path, fetch=refused, rows=dict, max_errors=5)
+    assert counts["failed"] == 2
 
 
 def test_probe_asks_for_assigned_games_the_page_leaves_out(tmp_path) -> None:
@@ -300,7 +342,7 @@ def test_proxy_credentials_never_reach_the_log(tmp_path, capsys) -> None:
     def fetch(key):
         raise AssetFetchError("Cannot connect to proxy http://user:secret@1.2.3.4:80")
 
-    stage.capture(["a"], tmp_path, fetch=fetch, parts=set, max_errors=5)
+    stage.capture(["a"], tmp_path, fetch=fetch, rows=dict, max_errors=5)
     out = capsys.readouterr().out
     assert "http://1.2.3.4:80" in out and "secret" not in out
 
@@ -325,7 +367,7 @@ def test_the_feeds_first_day_is_stored(site, tmp_path, monkeypatch) -> None:
     assert _run("2016") == 0
     (day,) = _stored(tmp_path)
     assert day == "official_nba_referee_assignments/2016/2015-12-02.json"
-    assert stage._leagues(json.loads((tmp_path / day).read_text())) == {"nba"}
+    assert stage._games(json.loads((tmp_path / day).read_text())) == {"nba": 9, "gl": 0, "wnba": 0}
 
 
 def test_seasons_before_the_feeds_ask_nothing(site) -> None:

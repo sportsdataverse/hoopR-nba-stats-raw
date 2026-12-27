@@ -16,17 +16,20 @@ Layout, one file per game or date, in the END-year season folder::
   change after it is posted (2026-27: 132 of 140 were last changed the day after the game, 7 two
   days after, 1 six days after). ``--probe`` also asks for the games of the stored assignments
   that are not on the page. The 2018-19 page leaves many out (9 of 45 unlisted games tried had a
-  report) and 2019-20 to 2021-22 a few each; of 117 unlisted games tried in January 2022 and
-  December 2026 none had one. A game without a report is asked again on every ``--probe`` run.
+  report) and 2019-20 to 2021-22 list 1 to 6 fewer than atlhawksfanatic/L2M holds. Of 129
+  unlisted games tried in January 2022 and December 2026 none had one. A game without a report is
+  asked again on every ``--probe`` run.
 - **Assignments:** one request per finished day (US Eastern). A day not on disk is fetched and the
   last ``RECHECK_DAYS`` days are fetched again. The payload holds the NBA, the G League and the
-  WNBA. A day without games (7 of the 92 to 2026-12-25) is not stored, so it is asked again.
-- A file is rewritten only when its content changed, and never by an answer that lost a league's
-  games or the graded calls it had.
+  WNBA. A day without games (4 of the 86 from 2026-10-01 to 2026-12-25) is not stored, so it is
+  asked again.
+- A file is rewritten only when its content changed, and never by an answer that lost more than
+  half of a league's games or of the graded calls: the stored one stays and the log says so.
 - The first days of October also run the season just ended, whose last days they still cover.
-- Exit 1 when a fetch failed, or when a season under way has no listed report or a week without a
-  single crew (the page or feed has likely moved). Each half stops after
-  ``OFFICIAL_NBA_MAX_ERRORS`` failures in a row (default 5).
+- Exit 1 when a fetch failed (a day the feed does not answer counts), when no report is listed
+  from November of the season on, or when a week between November and April has no crew: the page
+  or feed has likely moved. Each half stops after ``OFFICIAL_NBA_MAX_ERRORS`` failures in a row
+  (default 5).
 
     python python/nba_stats_08_official_nba.py                    # the current season
     python python/nba_stats_08_official_nba.py 2016:2026          # history
@@ -82,12 +85,12 @@ def _report_day(path: Path) -> dt.date:
         return dt.date.max
 
 
-def _calls(report: dict) -> set[str]:
-    return {"l2m"} if report.get("l2m") else set()
+def _calls(report: dict) -> dict[str, int]:
+    return {"calls": len(report.get("l2m") or [])}
 
 
-def _leagues(assignments: dict) -> set[str]:
-    return {league for league, block in assignments.items() if block["Table"]["rows"]}
+def _games(assignments: dict) -> dict[str, int]:
+    return {league: len(block["Table"]["rows"]) for league, block in assignments.items()}
 
 
 def assigned_game_ids(folder: Path) -> list[str]:
@@ -134,13 +137,15 @@ def capture(
     folder: Path,
     *,
     fetch: Callable[[str], dict],
-    parts: Callable[[dict], set[str]],
+    rows: Callable[[dict], dict[str, int]],
     max_errors: int,
+    always_answers: bool = False,
 ) -> dict[str, int]:
     """Fetch every key into ``folder/{key}.json``, writing only new or changed content.
 
-    ``parts`` names the parts of a payload that hold rows: none means there is nothing to store,
-    and an answer without a part the stored file has does not replace it (``kept``).
+    ``rows`` counts the rows of each part of a payload. No row at all is not stored, and an answer
+    with under half of a stored part's rows does not replace it (``kept``). With
+    ``always_answers`` a key without an answer is a failure, not a normal miss.
     """
     from sportsdataverse.errors import AssetFetchError, NoDataError
 
@@ -155,11 +160,12 @@ def capture(
         counts["asked"] += 1
         try:
             payload = fetch(key)
-        except NoDataError:  # nothing published under this key
-            counts["missing"] += 1
-            streak = 0
-            continue
-        except (AssetFetchError, ValueError) as exc:  # blocked, down, or not what was asked for
+        except (NoDataError, AssetFetchError, ValueError) as exc:
+            if isinstance(exc, NoDataError) and not always_answers:
+                counts["missing"] += 1  # nothing published under this key
+                streak = 0
+                continue
+            # blocked, down, or not what was asked for
             counts["failed"] += 1
             streak += 1
             _log(f"{folder.parent.name} {key} failed: {_no_credentials(exc)}")
@@ -169,10 +175,11 @@ def capture(
             continue
         streak = 0
         stored = _load(path) if path.exists() else None
-        if stored is not None and (lost := parts(stored) - parts(payload)):
-            _log(f"{folder.parent.name} {key}: kept the stored file, the answer has no {lost}")
+        have, got = rows(stored) if stored is not None else {}, rows(payload)
+        if any(2 * got.get(part, 0) < n for part, n in have.items()):
+            _log(f"{folder.parent.name} {key}: kept the stored file ({have}), not {got}")
             counts["kept"] += 1
-        elif not parts(payload):
+        elif not any(got.values()):
             counts["empty"] += 1
         elif stored == payload:
             counts["same"] += 1
@@ -191,12 +198,14 @@ def capture_assignments(season: int, store: Path, today: dt.date, *, fetch, max_
     recent = today - dt.timedelta(days=RECHECK_DAYS)
     finished = season_days(season, today)
     days = [d.isoformat() for d in finished if d >= recent or not (folder / f"{d}.json").exists()]
-    counts = capture(days, folder, fetch=fetch, parts=_leagues, max_errors=max_errors)
-    # From November to April some league plays every week, and every day has an answer.
+    counts = capture(
+        days, folder, fetch=fetch, rows=_games, max_errors=max_errors, always_answers=True
+    )
+    # From November to April some league plays every week.
     week = [folder / f"{d}.json" for d in finished if d >= recent]
     in_season = end_year(today) == season and today.month in (11, 12, 1, 2, 3, 4)
-    if counts["missing"] or (in_season and not any(p.exists() for p in week)):
-        _log(f"season {season}: no crews where there must be some. Has the feed moved?")
+    if in_season and not any(p.exists() for p in week):
+        _log(f"season {season}: a week without a crew. Has the feed moved?")
         counts["failed"] += 1
     return counts
 
@@ -212,7 +221,7 @@ def capture_reports(
         ids = listed(season)
     except NoDataError:
         ids = []
-    except AssetFetchError as exc:
+    except (AssetFetchError, ValueError) as exc:
         _log(f"season {season}: the list of reports failed: {_no_credentials(exc)}")
         return {"failed": 1}
     if not ids and today >= dt.date(season - 1, 11, 1):
@@ -226,7 +235,7 @@ def capture_reports(
         for g in ids
         if not (folder / f"{g}.json").exists() or _report_day(folder / f"{g}.json") >= recent
     ]
-    counts = capture(todo, folder, fetch=fetch, parts=_calls, max_errors=max_errors)
+    counts = capture(todo, folder, fetch=fetch, rows=_calls, max_errors=max_errors)
     return {"listed": len(ids), **counts}
 
 
