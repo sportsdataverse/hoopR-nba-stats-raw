@@ -185,6 +185,13 @@ OFFICIAL_NBA_MAX_SECS=0 SEASONS=2016:2026 bash scripts/pipeline/16_official_nba.
 OFFICIAL_NBA_MAX_SECS=0 SEASONS=2019:2022 OFFICIAL_NBA_ARGS=--probe bash scripts/pipeline/16_official_nba.sh   # then the reports the list pages leave out
 ```
 
+Transaction logs of the NBA, the G League and the WNBA (stage 17). A job of its own saves them
+every day of the year, because the daily run rests in August and September:
+
+```sh
+bash scripts/run_pipeline.sh -k 17                  # three requests, a few seconds; then -k 40 commits
+```
+
 Watch a running job live:
 
 ```sh
@@ -242,6 +249,7 @@ hoopR-nba-stats-raw/
 │   ├── nba_stats_06_player_endpoints.py
 │   ├── nba_stats_07_gleague.py
 │   ├── nba_stats_08_official_nba.py
+│   ├── nba_stats_09_player_movement.py
 │   ├── nba_stats_10_leaguegamelog_player_topup.py
 │   ├── nba_stats_20_refill_empty.py
 │   └── nba_stats_99_schedule_master_creation.py
@@ -315,6 +323,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/nba_stats_06_player_endpoints.py`
 - `python/nba_stats_07_gleague.py`
 - `python/nba_stats_08_official_nba.py`
+- `python/nba_stats_09_player_movement.py`
 - `python/nba_stats_10_leaguegamelog_player_topup.py`
 - `python/nba_stats_20_refill_empty.py`
 - `python/nba_stats_99_schedule_master_creation.py`
